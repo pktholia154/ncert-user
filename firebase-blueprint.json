@@ -1,0 +1,321 @@
+{
+  "entities": {
+    "TaxonomyMedium": {
+      "title": "TaxonomyMedium",
+      "description": "Public curriculum taxonomy tree for a language medium containing classes, subjects, books, and aggregate study counts.",
+      "type": "object",
+      "properties": {
+        "medium": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "maxLength": 10
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "locale": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["medium", "label", "locale"]
+    },
+    "ChapterRecord": {
+      "title": "ChapterRecord",
+      "description": "Public SEO chapter record containing metadata, structured content blocks, reviewer E-E-A-T metadata, and MCQ quiz tiers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medium": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "maxLength": 10
+        },
+        "classSlug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "subjectSlug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "chapterSlug": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["id", "medium", "classSlug", "subjectSlug", "chapterSlug", "title"]
+    },
+    "RouteRedirect": {
+      "title": "RouteRedirect",
+      "description": "Canonical 301 redirect or 410 tombstone entry in route_registry for GSC compliance.",
+      "type": "object",
+      "properties": {
+        "fromPath": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "toPath": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "statusCode": {
+          "type": "integer",
+          "enum": [301, 410]
+        }
+      },
+      "required": ["fromPath", "statusCode"]
+    },
+    "SitemapShard": {
+      "title": "SitemapShard",
+      "description": "Sitemap manifest shard storing canonical 200 OK URLs and lastmod timestamps.",
+      "type": "object",
+      "properties": {
+        "shardId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["shardId", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student account profile isolated strictly to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "preferredMedium": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "maxLength": 10
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredMedium", "createdAt", "updatedAt"]
+    },
+    "StudyProgress": {
+      "title": "StudyProgress",
+      "description": "Per-chapter reading progress and Continue Reading pointer owned by a student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medium": {
+          "type": "string",
+          "enum": ["en", "hi"],
+          "maxLength": 10
+        },
+        "classSlug": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "subjectSlug": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "chapterSlug": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "chapterTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lastModule": {
+          "type": "string",
+          "enum": ["overview", "notes", "solutions", "important-questions", "quiz"],
+          "maxLength": 32
+        },
+        "percentComplete": {
+          "type": "integer"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "chapterKey",
+        "medium",
+        "classSlug",
+        "subjectSlug",
+        "chapterSlug",
+        "chapterTitle",
+        "lastModule",
+        "percentComplete",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Immutable completed MCQ quiz attempt record for mastery tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["foundation", "board", "competitive"],
+          "maxLength": 32
+        },
+        "score": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "accuracyPercent": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "chapterKey", "tier", "score", "total", "accuracyPercent", "status", "createdAt"]
+    },
+    "StudyBookmark": {
+      "title": "StudyBookmark",
+      "description": "Student bookmark referencing a specific chapter and module.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "href": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "chapterKey", "title", "href", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/taxonomy/{mediumId}": {
+      "schema": { "$ref": "#/entities/TaxonomyMedium" },
+      "description": "Public read-only curriculum taxonomy documents per medium."
+    },
+    "/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterRecord" },
+      "description": "Public read-only chapter study modules and quiz definitions."
+    },
+    "/route_registry/{routeId}": {
+      "schema": { "$ref": "#/entities/RouteRedirect" },
+      "description": "Public read-only 301 redirect and 410 tombstone lookup entries."
+    },
+    "/sitemap_manifest/{shardId}": {
+      "schema": { "$ref": "#/entities/SitemapShard" },
+      "description": "Public read-only XML sitemap shard manifests."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile owned strictly by userId."
+    },
+    "/users/{userId}/progress/{chapterKey}": {
+      "schema": { "$ref": "#/entities/StudyProgress" },
+      "description": "Student reading progress and Continue Reading state."
+    },
+    "/users/{userId}/quiz_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Student completed quiz attempts (immutable after creation)."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/StudyBookmark" },
+      "description": "Student saved chapter bookmarks."
+    }
+  }
+}

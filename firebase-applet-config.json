@@ -1,0 +1,12 @@
+{
+  "projectId": "ncert-plus",
+  "appId": "1:260034798617:web:e699ad4535d67bd4c77688",
+  "apiKey": "AIzaSyClKwyj6Y_26dEG7Frvw-NylQUqTlCpZbk",
+  "authDomain": "ncert-plus.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-fcdc1cbb-1f10-4f2f-adbf-339ec91b841e",
+  "storageBucket": "ncert-plus.firebasestorage.app",
+  "messagingSenderId": "260034798617",
+  "measurementId": "",
+  "oAuthClientId": "260034798617-pq3lj4jukibb3lvbn0habcp4du5e9m2d.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

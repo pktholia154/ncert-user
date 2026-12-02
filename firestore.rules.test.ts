@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  validateUserProfilePayload,
+  validateStudyProgressPayload,
+  validateQuizAttemptPayload,
+  validateBookmarkPayload,
+  isValidFirestoreId,
+} from './lib/firebase/validation';
+
+const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
+
+test('firestore.rules enforces global default-deny catch-all and Eight Pillars primitives', () => {
+  assert.match(rulesSource, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+  assert.match(rulesSource, /function isValidId\(id\)/);
+  assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
+  assert.match(rulesSource, /affectedKeys\(\)\.hasOnly\(/);
+  assert.match(rulesSource, /userProfileExists\(userId\)/);
+  assert.match(rulesSource, /match \/quiz_attempts\/\{attemptId\}[\s\S]*allow update: if false;/);
+});
+
+test('Dirty Dozen #1: Identity spoofing on user profile is rejected', () => {
+  const res = validateUserProfilePayload(
+    {
+      uid: 'victim-uid',
+      displayName: 'Attacker',
+      preferredMedium: 'en',
+      createdAt: 'server',
+      updatedAt: 'server',
+    },
+    'attacker-uid',
+    'attacker-uid',
+    true,
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Dirty Dozen #2: Shadow field privilege escalation (isAdmin/role) is rejected', () => {
+  const res = validateUserProfilePayload(
+    {
+      uid: 'u1',
+      displayName: 'Student',
+      preferredMedium: 'en',
+      isAdmin: true,
+      role: 'admin',
+      createdAt: 'server',
+      updatedAt: 'server',
+    },
+    'u1',
+    'u1',
+    true,
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Dirty Dozen #3: Unverified email write is rejected', () => {
+  const res = validateUserProfilePayload(
+    {
+      uid: 'u1',
+      displayName: 'Student',
+      preferredMedium: 'en',
+      createdAt: 'server',
+      updatedAt: 'server',
+    },
+    'u1',
+    'u1',
+    false,
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Dirty Dozen #4: Cross-user profile write is rejected', () => {
+  const res = validateUserProfilePayload(
+    {
+      uid: 'u1',
+      displayName: 'Student',
+      preferredMedium: 'en',
+      createdAt: 'server',
+      updatedAt: 'server',
+    },
+    'u1',
+    'victim-u2',
+    true,
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Dirty Dozen #5 & #6: Oversized ID and oversized string poisoning are rejected', () => {
+  assert.equal(isValidFirestoreId('a'.repeat(129)), false);
+  assert.equal(isValidFirestoreId('bad/id with spaces'), false);
+  const res = validateBookmarkPayload(
+    {
+      userId: 'u1',
+      chapterKey: 'en_class-10_math_ch1',
+      title: 'X'.repeat(500),
+      href: '/en/class-10/mathematics/real-numbers/notes',
+      createdAt: 'server',
+    },
+    'u1',
+    'u1',
+    'bm1',
+    true,
+    true,
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Dirty Dozen #7, #10, #12: Client timestamp forgery, invalid bounds, and orphan progress writes rejected', () => {
+  const validBase = {
+    userId: 'u1',
+    chapterKey: 'en_class-10_mathematics_quadratic-equations',
+    medium: 'en',
+    classSlug: 'class-10',
+    subjectSlug: 'mathematics',
+    chapterSlug: 'quadratic-equations',
+    chapterTitle: 'Quadratic Equations',
+    lastModule: 'notes',
+    percentComplete: 60,
+    completed: false,
+    createdAt: 'server',
+    updatedAt: 'server',
+  };
+  // Client timestamp forgery (#7)
+  assert.equal(
+    validateStudyProgressPayload(validBase, 'u1', 'u1', validBase.chapterKey, true, true, false).valid,
+    false,
+  );
+  // Invalid bounds (#10)
+  assert.equal(
+    validateStudyProgressPayload(
+      { ...validBase, percentComplete: 999 },
+      'u1',
+      'u1',
+      validBase.chapterKey,
+      true,
+      true,
+      true,
+    ).valid,
+    false,
+  );
+  // Orphan write without parent user doc (#12)
+  assert.equal(
+    validateStudyProgressPayload(validBase, 'u1', 'u1', validBase.chapterKey, true, false, true).valid,
+    false,
+  );
+  // Valid payload passes
+  assert.equal(
+    validateStudyProgressPayload(validBase, 'u1', 'u1', validBase.chapterKey, true, true, true).valid,
+    true,
+  );
+});
+
+test('Dirty Dozen #9: Terminal quiz attempt update tampering is rejected', () => {
+  const attempt = {
+    userId: 'u1',
+    chapterKey: 'en_class-10_mathematics_quadratic-equations',
+    tier: 'board',
+    score: 5,
+    total: 5,
+    accuracyPercent: 100,
+    status: 'completed',
+    createdAt: 'server',
+  };
+  assert.equal(validateQuizAttemptPayload(attempt, 'u1', 'u1', 'att_1', true, true, true).valid, false);
+  assert.equal(validateQuizAttemptPayload(attempt, 'u1', 'u1', 'att_1', true, true, false).valid, true);
+});

@@ -1,0 +1,335 @@
+import React, { Suspense } from 'react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Clock, FileDown } from 'lucide-react';
+import { AppShell } from '@/components/organisms/AppShell';
+import {
+  ContentBlockRenderer,
+  extractTocItems,
+} from '@/components/organisms/ContentBlockRenderer';
+import {
+  CollapsibleToc,
+  ModuleStickyTabs,
+} from '@/components/organisms/ModuleReaderControls';
+import { QuizRunner } from '@/components/organisms/QuizRunner';
+import { JsonLdScript } from '@/components/atoms/JsonLdScript';
+import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
+import { ReviewerBadge } from '@/components/molecules/ReviewerBadge';
+import {
+  getChapterFull,
+  isValidMedium,
+  normalizeModuleSlug,
+} from '@/lib/data/firestore-reader';
+import {
+  buildModuleJsonLd,
+  formatModuleLabel,
+  getCanonicalUrl,
+  getHreflangAlternates,
+  SITE_NAME,
+} from '@/lib/seo/structured-data';
+
+export const revalidate = 300;
+
+interface ModuleParams {
+  medium: string;
+  classSlug: string;
+  subjectSlug: string;
+  chapterSlug: string;
+  module: string;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<ModuleParams>;
+}): Promise<Metadata> {
+  const { medium, classSlug, subjectSlug, chapterSlug, module: rawModule } = await params;
+  const moduleSlug = normalizeModuleSlug(rawModule);
+  if (!isValidMedium(medium) || !moduleSlug) {
+    return { title: 'Not Found', robots: { index: false, follow: false } };
+  }
+
+  const data = await getChapterFull(medium, classSlug, subjectSlug, chapterSlug);
+  if (!data) {
+    return { title: 'Chapter Not Found', robots: { index: false, follow: false } };
+  }
+
+  const { taxonomy, chapter } = data;
+  const moduleLabel = formatModuleLabel(moduleSlug);
+  const seoMeta = chapter.moduleSeo?.[moduleSlug];
+  const title =
+    seoMeta?.metaTitle ||
+    `${chapter.title} — ${moduleLabel} (${chapter.className} ${chapter.subjectName})`;
+  const description =
+    seoMeta?.metaDescription ||
+    `${moduleLabel} for NCERT ${chapter.className} ${chapter.subjectName} Chapter ${chapter.number}: ${chapter.title}. ${chapter.shortDescription}`;
+
+  return {
+    title,
+    description: description.slice(0, 165),
+    alternates: {
+      canonical: getCanonicalUrl(
+        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+      ),
+      languages: getHreflangAlternates(
+        `/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+      ),
+    },
+    openGraph: {
+      title: `${title} | ${SITE_NAME}`,
+      description: description.slice(0, 165),
+      url: getCanonicalUrl(
+        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+      ),
+      locale: taxonomy.locale,
+      type: 'article',
+    },
+  };
+}
+
+export default async function ModuleReaderPage({
+  params,
+}: {
+  params: Promise<ModuleParams>;
+}) {
+  const { medium, classSlug, subjectSlug, chapterSlug, module: rawModule } = await params;
+
+  if (!isValidMedium(medium)) {
+    notFound();
+  }
+
+  const moduleSlug = normalizeModuleSlug(rawModule);
+  if (!moduleSlug) {
+    notFound();
+  }
+
+  // Canonicalize DB alias slugs (`revision-notes`, `ncert-solutions`, `mcq-quiz`) via 308 permanent redirect
+  if (rawModule !== moduleSlug) {
+    permanentRedirect(`/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`);
+  }
+
+  const data = await getChapterFull(medium, classSlug, subjectSlug, chapterSlug);
+  if (!data) {
+    notFound();
+  }
+
+  const { taxonomy, classItem, book, chapter, prevChapter, nextChapter } = data;
+  const isHi = medium === 'hi';
+  const moduleLabel = formatModuleLabel(moduleSlug);
+  const seoMeta = chapter.moduleSeo?.[moduleSlug];
+  const h1Text = seoMeta?.h1 || `${chapter.title}: ${moduleLabel}`;
+
+  const breadcrumbs = [
+    { name: isHi ? 'होम' : 'Home', href: `/${medium}` },
+    { name: classItem.name, href: `/${medium}/${classItem.slug}` },
+    { name: book.title, href: `/${medium}/${classItem.slug}/${book.slug}` },
+    {
+      name: `Ch ${chapter.number}: ${chapter.title}`,
+      href: `/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/${moduleSlug}`,
+    },
+  ];
+
+  const jsonLd = buildModuleJsonLd(chapter, taxonomy.locale, moduleSlug, breadcrumbs);
+
+  const activeBlocks = moduleSlug === 'quiz' ? [] : chapter.modules[moduleSlug];
+  const tocItems = moduleSlug === 'quiz' ? [] : extractTocItems(activeBlocks);
+
+  return (
+    <AppShell medium={medium}>
+      <JsonLdScript id="module-jsonld" data={jsonLd} />
+
+      {/* Sticky Module-Switcher Tabs + Bookmark / Mark Done Actions */}
+      <ModuleStickyTabs
+        medium={medium}
+        classSlug={classItem.slug}
+        className={classItem.name}
+        subjectSlug={book.slug}
+        subjectName={book.subjectName}
+        chapterSlug={chapter.chapterSlug}
+        chapterKey={chapter.chapterKey}
+        chapterTitle={chapter.title}
+        activeModule={moduleSlug}
+      />
+
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-6 sm:pt-8 pb-12">
+        <Breadcrumbs items={breadcrumbs} />
+
+        {/* Chapter Module H1 Header */}
+        <header className="pb-6 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+            <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+              {classItem.name} · {book.subjectName} ({chapter.bookTitle})
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Chapter {chapter.number}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              {chapter.estimatedMinutes} min read
+            </span>
+          </div>
+
+          <h1 className="mt-2 fluid-h1 font-bold text-slate-900 dark:text-white">
+            {h1Text}
+          </h1>
+          <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
+            {chapter.shortDescription}
+          </p>
+
+          {chapter.sourcePdf?.downloadUrl && (
+            <div className="mt-4">
+              <a
+                href={chapter.sourcePdf.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-600"
+              >
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  Official NCERT Chapter PDF
+                  {chapter.sourcePdf.pageCount ? ` (${chapter.sourcePdf.pageCount} pages)` : ''}
+                </span>
+              </a>
+            </div>
+          )}
+        </header>
+
+        {/* Two-Column Reader Layout: Main Content + Sticky Collapsible TOC */}
+        <div className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+          <article className="lg:col-span-8 min-w-0 space-y-8">
+            {moduleSlug === 'quiz' ? (
+              <Suspense
+                fallback={
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                    Loading interactive quiz runner...
+                  </div>
+                }
+              >
+                <QuizRunner
+                  chapterKey={chapter.chapterKey}
+                  chapterTitle={chapter.title}
+                  quizSets={chapter.quizSets}
+                  questions={chapter.quizQuestions}
+                />
+              </Suspense>
+            ) : activeBlocks.length > 0 ? (
+              <ContentBlockRenderer blocks={activeBlocks} />
+            ) : (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                This module has not been published for this chapter yet.
+              </div>
+            )}
+
+            {/* E-E-A-T Academic Reviewer Verification Badge */}
+            <div className="pt-2">
+              <ReviewerBadge reviewer={chapter.reviewer} />
+            </div>
+
+            {/* Prev / Next Chapter Navigation */}
+            <nav
+              aria-label="Chapter sequence navigation"
+              className="pt-6 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 gap-3 sm:grid-cols-2"
+            >
+              {prevChapter ? (
+                <Link
+                  href={`/${medium}/${classItem.slug}/${book.slug}/${prevChapter.chapterSlug}/${moduleSlug}`}
+                  className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                >
+                  <ArrowLeft
+                    className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Previous Chapter
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      Ch {prevChapter.number}: {prevChapter.title}
+                    </p>
+                  </div>
+                </Link>
+              ) : (
+                <div className="hidden sm:block" />
+              )}
+
+              {nextChapter ? (
+                <Link
+                  href={`/${medium}/${classItem.slug}/${book.slug}/${nextChapter.chapterSlug}/${moduleSlug}`}
+                  className="group flex items-center justify-end gap-3 rounded-xl border border-slate-200 bg-white p-4 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Next Chapter
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      Ch {nextChapter.number}: {nextChapter.title}
+                    </p>
+                  </div>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                    aria-hidden="true"
+                  />
+                </Link>
+              ) : (
+                <Link
+                  href={`/${medium}/${classItem.slug}/${book.slug}`}
+                  className="group flex items-center justify-end gap-3 rounded-xl border border-slate-200 bg-white p-4 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Back to Syllabus
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      All {book.title} Chapters
+                    </p>
+                  </div>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                    aria-hidden="true"
+                  />
+                </Link>
+              )}
+            </nav>
+          </article>
+
+          {/* Right Rail: Collapsible TOC + Chapter Directory */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-28 space-y-5">
+            <CollapsibleToc items={tocItems} />
+
+            <div
+              data-nosnippet="true"
+              className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60"
+            >
+              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {book.title} Chapters
+              </p>
+              <ul className="mt-3 space-y-1">
+                {book.chapters.map((ch) => {
+                  const isCurrent = ch.chapterSlug === chapter.chapterSlug;
+                  return (
+                    <li key={ch.chapterKey}>
+                      <Link
+                        href={`/${medium}/${classItem.slug}/${book.slug}/${ch.chapterSlug}/${moduleSlug}`}
+                        className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${
+                          isCurrent
+                            ? 'bg-indigo-50 font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        <span className="font-mono-num shrink-0 w-5">
+                          {String(ch.number).padStart(2, '0')}
+                        </span>
+                        <span className="truncate">{ch.title}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
