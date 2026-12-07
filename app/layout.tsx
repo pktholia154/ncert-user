@@ -37,6 +37,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteBaseUrl()),
+  icons: {
+    icon: '/favicon.svg',
+  },
   title: {
     default: `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes (Classes 6–12)`,
     template: `%s | ${SITE_NAME}`,

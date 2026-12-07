@@ -9,7 +9,7 @@ import type {
 } from '@/lib/types/curriculum';
 
 export const SITE_NAME = 'NCERT+ Studio';
-export const DEFAULT_SITE_URL = 'https://ncert-plus.web.app';
+export const DEFAULT_SITE_URL = 'https://ncert-ed.com';
 
 export function getSiteBaseUrl(): string {
   const raw = process.env.APP_URL || process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SITE_URL;

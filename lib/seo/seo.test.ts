@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_SITE_URL,
   getCanonicalUrl,
   getHreflangAlternates,
   serializeJsonLd,
@@ -83,6 +84,7 @@ const SAMPLE_LIVE_TAXONOMY: TaxonomyDTO = {
 };
 
 test('getCanonicalUrl normalizes root and strips trailing slashes', () => {
+  assert.equal(DEFAULT_SITE_URL, 'https://ncert-ed.com');
   assert.match(getCanonicalUrl('/'), /\/en$/);
   assert.match(getCanonicalUrl('/en/class-6/'), /\/en\/class-6$/);
   assert.match(getCanonicalUrl('hi/class-6/science'), /\/hi\/class-6\/science$/);

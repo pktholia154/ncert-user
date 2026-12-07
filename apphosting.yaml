@@ -1,0 +1,18 @@
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 1
+  maxInstances: 10
+  concurrency: 80
+
+env:
+  - variable: APP_URL
+    value: https://ncert-ed.com
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SITE_URL
+    value: https://ncert-ed.com
+    availability:
+      - BUILD
+      - RUNTIME
