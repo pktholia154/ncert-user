@@ -34,29 +34,29 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
       : 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-6">
       {/* Cloud Sync Account Card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
-              <Cloud className="h-5 w-5" aria-hidden="true" />
+      <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 sm:gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-indigo-700 text-white shadow-xs dark:from-indigo-500 dark:to-indigo-700">
+              <Cloud className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                 {user
                   ? `Synced with Firebase (${user.displayName || user.email})`
                   : isHi
                     ? 'अपनी प्रगति क्लाउड में सहेजें'
                     : 'Sync Study Progress Across Devices'}
               </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 {user
-                  ? 'Your completed chapters, saved bookmarks, and MCQ quiz scores are backed up to Firestore.'
-                  : 'Your progress is currently saved offline in this browser. Sign in with Google to persist across devices via Firebase.'}
+                  ? 'Completed chapters, bookmarks, and quiz scores are backed up to Firestore.'
+                  : 'Currently saved locally. Sign in with Google to sync across devices.'}
               </p>
               {authError && (
-                <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
                   {authError}
                 </p>
               )}
@@ -68,9 +68,9 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
               type="button"
               onClick={signInWithGoogle}
               disabled={signingIn}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
             >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{signingIn ? 'Connecting...' : 'Sign in with Google'}</span>
             </button>
           )}
@@ -78,74 +78,74 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
       </section>
 
       {/* Summary KPIs */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Chapters Studied
+      <section className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+            Chapters
           </p>
-          <p className="mt-2 font-mono-num text-2xl font-bold text-slate-900 dark:text-white">
+          <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
             {progressList.length}{' '}
-            <span className="text-xs font-normal text-emerald-700 dark:text-emerald-400">
-              ({completedChapters} completed)
+            <span className="hidden sm:inline text-xs font-normal text-emerald-700 dark:text-emerald-400">
+              ({completedChapters} done)
             </span>
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Saved Bookmarks
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+            Bookmarks
           </p>
-          <p className="mt-2 font-mono-num text-2xl font-bold text-slate-900 dark:text-white">
+          <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
             {bookmarks.length}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Quiz Accuracy Average
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+            Quiz Avg
           </p>
-          <p className="mt-2 font-mono-num text-2xl font-bold text-slate-900 dark:text-white">
+          <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
             {quizAttempts.length > 0 ? `${avgScore}%` : '—'}{' '}
-            <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-              ({quizAttempts.length} attempts)
+            <span className="hidden sm:inline text-xs font-normal text-slate-500 dark:text-slate-400">
+              ({quizAttempts.length})
             </span>
           </p>
         </div>
       </section>
 
       {/* Reading History & Bookmarks */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-5 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>Recent Chapters</span>
           </h2>
           {progressList.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-6 text-center dark:border-slate-800">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+            <div className="mt-3 rounded-lg border border-dashed border-slate-200 p-4 text-center dark:border-slate-800">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
                 No chapters opened yet. Start reading any NCERT chapter to track progress here.
               </p>
               <Link
                 href={`/${medium}`}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
               >
-                Browse Published NCERT Chapters
+                Browse Published Chapters
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
               {progressList.map((item) => (
-                <li key={item.chapterKey} className="py-3 first:pt-0 last:pb-0">
+                <li key={item.chapterKey} className="py-2 first:pt-0 last:pb-0">
                   <Link
                     href={`/${item.medium}/${item.classSlug}/${item.subjectSlug}/${item.chapterSlug}/${item.lastModule}`}
-                    className="flex items-center justify-between gap-3 group"
+                    className="flex items-center justify-between gap-2.5 group"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
                         {item.chapterTitle}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 capitalize truncate">
                         {item.className} · {item.subjectName} · {item.lastModule.replace('-', ' ')}
                       </p>
                     </div>
@@ -159,36 +159,36 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
             <Bookmark className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
             <span>Saved Bookmarks</span>
           </h2>
           {bookmarks.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-6 text-center dark:border-slate-800">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                Save important chapters while studying to access them rapidly during revision.
+            <div className="mt-3 rounded-lg border border-dashed border-slate-200 p-4 text-center dark:border-slate-800">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                Save important chapters while studying for quick revision.
               </p>
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
               {bookmarks.map((bm) => (
-                <li key={bm.id} className="py-3 first:pt-0 last:pb-0">
+                <li key={bm.id} className="py-2 first:pt-0 last:pb-0">
                   <Link
                     href={bm.href}
-                    className="flex items-center justify-between gap-3 group"
+                    className="flex items-center justify-between gap-2.5 group"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
                         {bm.title}
                       </p>
                       {bm.className && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {bm.className} · {bm.subjectName}
                         </p>
                       )}
                     </div>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                   </Link>
                 </li>
               ))}
@@ -198,39 +198,39 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
       </div>
 
       {/* Quiz History Table */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
-        <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+      <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+        <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
           <Trophy className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span>Recent MCQ Quiz Attempts</span>
         </h2>
         {quizAttempts.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-            No quizzes completed yet. Complete any Foundation, Board, or Competitive quiz to log mastery metrics.
+          <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+            No quizzes completed yet. Complete any quiz to log mastery metrics.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                  <th className="py-2 pr-4 font-semibold">Chapter</th>
-                  <th className="py-2 px-3 font-semibold">Tier</th>
-                  <th className="py-2 px-3 font-semibold text-right">Score</th>
-                  <th className="py-2 pl-3 font-semibold text-right">Accuracy</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                  <th className="py-1.5 pr-3 font-semibold">Chapter</th>
+                  <th className="py-1.5 px-2 font-semibold">Tier</th>
+                  <th className="py-1.5 px-2 font-semibold text-right">Score</th>
+                  <th className="py-1.5 pl-2 font-semibold text-right">Acc.</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {quizAttempts.map((att) => (
                   <tr key={att.id}>
-                    <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-slate-100">
+                    <td className="py-2 pr-3 font-medium text-slate-900 dark:text-slate-100">
                       {att.chapterTitle}
                     </td>
-                    <td className="py-2.5 px-3 capitalize text-slate-600 dark:text-slate-300">
+                    <td className="py-2 px-2 capitalize text-slate-600 dark:text-slate-300">
                       {att.tier}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono-num text-slate-700 dark:text-slate-200">
+                    <td className="py-2 px-2 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {att.score}/{att.total}
                     </td>
-                    <td className="py-2.5 pl-3 text-right font-mono-num font-semibold text-emerald-700 dark:text-emerald-400">
+                    <td className="py-2 pl-2 text-right font-mono-num font-semibold text-emerald-700 dark:text-emerald-400">
                       {att.accuracyPercent}%
                     </td>
                   </tr>

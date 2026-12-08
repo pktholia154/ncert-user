@@ -24,25 +24,25 @@ export function ReviewerBadge({ reviewer, moduleLabel }: ReviewerBadgeProps) {
     <aside
       aria-label="Academic Content Verification"
       data-nosnippet="true"
-      className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+      className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
     >
-      <div className="flex items-start gap-3.5">
-        <InitialsAvatar name={reviewer.name} size="md" />
+      <div className="flex items-start gap-2.5">
+        <InitialsAvatar name={reviewer.name} size="sm" />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Academically Verified
             </span>
-            <span className="text-xs text-slate-400 dark:text-slate-600" aria-hidden="true">
+            <span className="text-[11px] text-slate-400 dark:text-slate-600" aria-hidden="true">
               ·
             </span>
-            <time dateTime={reviewer.verifiedDate} className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+            <time dateTime={reviewer.verifiedDate} className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
               Reviewed {formattedDate}
             </time>
           </div>
 
-          <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <p className="mt-0.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
             Reviewed by {reviewer.name}
             {reviewer.authorName ? (
               <span className="font-normal text-slate-600 dark:text-slate-400">
@@ -50,10 +50,10 @@ export function ReviewerBadge({ reviewer, moduleLabel }: ReviewerBadgeProps) {
               </span>
             ) : null}
           </p>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
             {reviewer.credentials} · {reviewer.institution}
           </p>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
             {reviewNoteText}
           </p>
         </div>

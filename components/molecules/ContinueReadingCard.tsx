@@ -96,12 +96,12 @@ export function ContinueReadingCard({
     <section
       aria-label="Continue Reading"
       data-nosnippet="true"
-      className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/75 flex flex-col justify-between"
+      className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/75 flex flex-col justify-between"
     >
       <div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-            <PlayCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+            <PlayCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {latestReading
               ? isHi
                 ? 'पढ़ना जारी रखें'
@@ -110,20 +110,20 @@ export function ContinueReadingCard({
                 ? 'अध्ययन शुरू करें'
                 : 'Start Studying'}
           </span>
-          <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
-            {latestReading ? `${percent}% complete` : 'Ready'}
+          <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+            {latestReading ? `${percent}%` : 'Ready'}
           </span>
         </div>
 
-        <h2 className="mt-2 font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="mt-1 font-display text-[15px] sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
           {displayTitle}
         </h2>
-        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate">
           {displaySubtitle}
         </p>
 
         <div
-          className="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+          className="mt-2 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
           role="progressbar"
           aria-valuenow={percent}
           aria-valuemin={0}
@@ -136,17 +136,17 @@ export function ContinueReadingCard({
           />
         </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:gap-2">
           {quickShortcuts.map((shortcut) => (
             <Link
               key={shortcut.href}
               href={shortcut.href}
-              className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-indigo-700"
+              className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 sm:px-2.5 py-1.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-indigo-700 min-w-0"
             >
-              <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {shortcut.label}
               </p>
-              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                 {shortcut.sub}
               </p>
             </Link>
@@ -154,30 +154,30 @@ export function ContinueReadingCard({
         </div>
       </div>
 
-      <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400 font-mono-num">
+      <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 font-mono-num">
           <span className="inline-flex items-center gap-1">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             {completedCount} done
           </span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1">
-            <Bookmark className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            <Bookmark className="h-3 w-3 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
             {bookmarks.length} saved
           </span>
           {avgAccuracy !== null && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{avgAccuracy}% quiz avg</span>
+              <span>{avgAccuracy}% avg</span>
             </>
           )}
         </div>
 
         <Link
           href={targetHref}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
         >
-          <span>{latestReading ? (isHi ? 'जारी रखें' : 'Resume') : isHi ? 'अध्याय खोलें' : 'Open Chapter'}</span>
+          <span>{latestReading ? (isHi ? 'जारी रखें' : 'Resume') : isHi ? 'खोलें' : 'Open'}</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>

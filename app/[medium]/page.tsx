@@ -124,27 +124,22 @@ export default async function MediumHomePage({
     <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="home-jsonld" data={jsonLd} />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 sm:pt-10 pb-12">
+      <div className="mx-auto max-w-6xl px-3 sm:px-5 pt-3.5 sm:pt-6 pb-6 sm:pb-10">
         {/* Hero & Unified Search Header */}
         <section aria-labelledby="hub-heading">
-          <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-            {isHi ? 'NCERT+ पाठ्यक्रम पुस्तकालय · CBSE संस्करण' : 'NCERT+ Curriculum Library · Live CBSE Syllabus'}
+          <p className="text-[11px] sm:text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+            {isHi ? 'NCERT+ पाठ्यक्रम पुस्तकालय · CBSE' : 'NCERT+ Library · Live CBSE Syllabus'}
           </p>
           <h1
             id="hub-heading"
-            className="mt-2 fluid-h1 font-bold text-slate-900 dark:text-white max-w-3xl"
+            className="mt-1 fluid-h1 font-bold text-slate-900 dark:text-white max-w-3xl"
           >
             {isHi
               ? 'NCERT के लिए सुव्यवस्थित नोट्स, हल और MCQ अभ्यास'
               : 'Structured NCERT Notes, Textbook Solutions & Tiered Quizzes'}
           </h1>
-          <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-2xl">
-            {isHi
-              ? 'प्रत्येक प्रकाशित अध्याय के लिए त्वरित सारांश, KaTeX सूत्र, वैज्ञानिक आरेख, चरणबद्ध NCERT अभ्यास हल और परीक्षा-आधारित MCQ क्विज़।'
-              : 'Every published chapter organized into concise overviews, structured revision notes, visual charts and diagrams, complete NCERT solutions, CBSE important questions, and tiered MCQ quizzes.'}
-          </p>
 
-          <div className="mt-6">
+          <div className="mt-3 sm:mt-4">
             <HomeSearchToolbar
               medium={medium}
               searchIndex={searchIndex}
@@ -156,17 +151,17 @@ export default async function MediumHomePage({
         {/* Mini Dashboard: Live Study Counts + Continue Reading Card */}
         <section
           aria-label="Curriculum overview and study dashboard"
-          className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch"
+          className="mt-3.5 sm:mt-5 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-12 items-stretch"
         >
-          <div className="lg:col-span-5 grid grid-cols-2 gap-3.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {isHi ? 'प्रकाशित कक्षाएँ' : 'Published Classes'}
+          <div className="lg:col-span-5 grid grid-cols-4 lg:grid-cols-2 gap-1.5 sm:gap-2.5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
+              <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {isHi ? 'कक्षाएँ' : 'Classes'}
               </span>
-              <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
                 {taxonomy.stats.classes}
               </p>
-              <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="hidden sm:block mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {taxonomy.classes.length > 0
                   ? taxonomy.classes.map((c) => c.name).join(', ')
                   : isHi
@@ -175,38 +170,38 @@ export default async function MediumHomePage({
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {isHi ? 'पाठ्यपुस्तकें' : 'Textbooks'}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
+              <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {isHi ? 'पुस्तकें' : 'Books'}
               </span>
-              <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
                 {taxonomy.stats.books}
               </p>
-              <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="hidden sm:block mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {isHi ? 'आधिकारिक NCERT' : 'Official NCERT titles'}
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {isHi ? 'अध्याय मॉड्यूल' : 'Chapters'}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
+              <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {isHi ? 'अध्याय' : 'Chapters'}
               </span>
-              <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">
                 {taxonomy.stats.chapters}
               </p>
-              <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {isHi ? '5 मॉड्यूल प्रति अध्याय' : '5 modules per chapter'}
+              <span className="hidden sm:block mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {isHi ? '5 मॉड्यूल/अध्याय' : '5 modules per chapter'}
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {isHi ? 'अभ्यास MCQ' : 'Quiz Questions'}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60 flex flex-col justify-between">
+              <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {isHi ? 'MCQ' : 'MCQs'}
               </span>
-              <p className="mt-2 font-mono-num text-2xl sm:text-3xl font-bold text-indigo-700 dark:text-indigo-300">
+              <p className="mt-1 font-mono-num text-lg sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 leading-none">
                 {taxonomy.stats.quizzes}
               </p>
-              <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="hidden sm:block mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {isHi ? 'त्रि-स्तरीय प्रश्न' : 'Easy · Moderate · HOTS'}
               </span>
             </div>
@@ -220,41 +215,39 @@ export default async function MediumHomePage({
         </section>
 
         {/* Responsive Grid of Class Boxes */}
-        <section aria-labelledby="classes-grid-heading" className="mt-12">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2
-                id="classes-grid-heading"
-                className="fluid-h2 font-bold text-slate-900 dark:text-white"
-              >
-                {isHi ? 'अपनी कक्षा चुनें' : 'Browse by Class'}
-              </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                {isHi
-                  ? 'प्रत्येक कक्षा में संपूर्ण पुस्तक सूची, अध्याय नोट्स और बोर्ड परीक्षा प्रश्नोत्तरी उपलब्ध है।'
-                  : 'Select your grade to access subject filters, sequential chapter guides, and timed quizzes.'}
-              </p>
-            </div>
-            <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+        <section aria-labelledby="classes-grid-heading" className="mt-5 sm:mt-8">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2
+              id="classes-grid-heading"
+              className="fluid-h2 font-bold text-slate-900 dark:text-white"
+            >
+              {isHi ? 'अपनी कक्षा चुनें' : 'Browse by Class'}
+            </h2>
+            <span className="text-[11px] sm:text-xs font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
               {taxonomy.nativeLabel} · {taxonomy.classes.length}{' '}
               {isHi ? 'कक्षाएँ' : taxonomy.classes.length === 1 ? 'Class' : 'Classes'}
             </span>
           </div>
+          <p className="sr-only">
+            {isHi
+              ? 'प्रत्येक कक्षा में संपूर्ण पुस्तक सूची, अध्याय नोट्स और बोर्ड परीक्षा प्रश्नोत्तरी उपलब्ध है।'
+              : 'Select your grade to access subject filters, sequential chapter guides, and timed quizzes.'}
+          </p>
 
           {taxonomy.classes.length > 0 ? (
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-2.5 sm:mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 sm:gap-3">
               {taxonomy.classes.map((cls) => (
                 <ClassCard key={cls.id} medium={medium} classItem={cls} />
               ))}
             </div>
           ) : (
-            <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-8 text-center dark:border-slate-800 dark:bg-slate-900/60">
-              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-6 text-center dark:border-slate-800 dark:bg-slate-900/60">
+              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                 {isHi
                   ? 'हिन्दी माध्यम में अभी कोई अध्याय प्रकाशित नहीं है'
                   : 'No published chapters found in this medium yet'}
               </h3>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+              <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
                 {isHi
                   ? 'नए हिन्दी माध्यम NCERT अध्याय प्रकाशित होते ही यहाँ स्वतः दिखाई देंगे। अभी अंग्रेज़ी माध्यम की प्रकाशित कक्षाएँ देखें।'
                   : 'New chapters will appear here automatically as soon as they are published.'}
@@ -262,7 +255,7 @@ export default async function MediumHomePage({
               {isHi && (
                 <Link
                   href="/en"
-                  className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950"
+                  className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950"
                 >
                   <span>Explore English Medium</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -271,6 +264,18 @@ export default async function MediumHomePage({
             </div>
           )}
         </section>
+
+        {/* Crawler-accessible & reader-expandable curriculum summary */}
+        <details className="mt-5 sm:mt-7 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 dark:border-slate-800/80 dark:bg-slate-900/40">
+          <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 select-none">
+            {isHi ? 'NCERT+ पाठ्यक्रम पुस्तकालय के बारे में' : 'About NCERT+ Curriculum Library'}
+          </summary>
+          <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
+            {isHi
+              ? 'प्रत्येक प्रकाशित अध्याय के लिए त्वरित सारांश, KaTeX सूत्र, वैज्ञानिक आरेख, चरणबद्ध NCERT अभ्यास हल और परीक्षा-आधारित MCQ क्विज़।'
+              : 'Every published chapter organized into concise overviews, structured revision notes, visual charts and diagrams, complete NCERT solutions, CBSE important questions, and tiered MCQ quizzes.'}
+          </p>
+        </details>
       </div>
     </AppShell>
   );

@@ -128,71 +128,78 @@ export default async function BookSyllabusPage({
     <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="book-jsonld" data={jsonLd} />
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 sm:pt-9 pb-12">
+      <div className="mx-auto max-w-6xl px-3 sm:px-5 pt-3 sm:pt-5 pb-6 sm:pb-10">
         <Breadcrumbs items={breadcrumbs} />
 
-        {/* Answer-First Book Syllabus Header */}
-        <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-6 sm:p-7 dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-4 min-w-0">
-              <GeneratedEmblem
-                emblem={book.emblem}
-                size="lg"
-                label={`${book.title} emblem`}
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300 font-mono-num">
-                  {classItem.name} · {book.subjectName} · {book.ncertCode}
-                </p>
-                <h1 className="mt-1 text-[24px] leading-[28px] tracking-[-0.025em] font-bold text-slate-900 dark:text-white">
-                  {book.title}
-                </h1>
-                <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300 max-w-3xl">
-                  {book.description}
-                </p>
+        {/* Compact Answer-First Book Syllabus Header */}
+        <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="flex items-center gap-3 sm:gap-3.5">
+            <GeneratedEmblem
+              emblem={book.emblem}
+              size="lg"
+              label={`${book.title} emblem`}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs font-mono-num text-slate-600 dark:text-slate-400">
+                <span className="font-sans font-semibold text-indigo-700 dark:text-indigo-300">
+                  {classItem.name} · {book.subjectName}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{book.ncertCode}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-slate-900 dark:text-white">{book.chapterCount}</strong>{' '}
+                  {isHi ? 'अध्याय' : 'Chs'}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-indigo-700 dark:text-indigo-300 font-semibold">
+                  {book.quizCount} {isHi ? 'MCQ' : 'MCQs'}
+                </span>
               </div>
-            </div>
-
-            <div className="flex items-center gap-5 shrink-0 font-mono-num text-xs text-slate-600 dark:text-slate-300 pt-1">
-              <div>
-                <p className="text-xl font-bold text-slate-900 dark:text-white">
-                  {book.chapterCount}
-                </p>
-                <p>{isHi ? 'अध्याय' : 'Chapters'}</p>
-              </div>
-              <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
-              <div>
-                <p className="text-xl font-bold text-indigo-700 dark:text-indigo-300">
-                  {book.quizCount}
-                </p>
-                <p>{isHi ? 'अभ्यास प्रश्न' : 'MCQs'}</p>
-              </div>
+              <h1 className="mt-0.5 text-[20px] leading-[24px] tracking-[-0.025em] font-bold text-slate-900 dark:text-white">
+                {book.title}
+              </h1>
             </div>
           </div>
         </section>
 
         {/* Sequential Chapters Syllabus List */}
-        <section aria-labelledby="chapters-list-heading" className="mt-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <section aria-labelledby="chapters-list-heading" className="mt-4 sm:mt-6">
+          <div className="flex items-baseline justify-between gap-2">
             <h2
               id="chapters-list-heading"
-              className="font-display text-xl font-semibold text-slate-900 dark:text-white"
+              className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white"
             >
-              {isHi ? 'क्रमबद्ध अध्याय सूची' : 'Sequential Chapter Syllabus'}
+              {isHi ? 'क्रमबद्ध अध्याय सूची' : 'Chapters'}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isHi
-                ? 'सीधे सारांश, नोट्स, हल, महत्वपूर्ण प्रश्न या MCQ क्विज़ खोलें'
-                : 'Jump directly into Overview, Notes, Solutions, Important Qs, or MCQ Quizzes'}
-            </p>
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
+              {book.chapters.length} {isHi ? 'अध्याय' : book.chapters.length === 1 ? 'Chapter' : 'Chapters'}
+            </span>
           </div>
+          <p className="sr-only">
+            {isHi
+              ? 'सीधे सारांश, नोट्स, हल, महत्वपूर्ण प्रश्न या MCQ क्विज़ खोलें'
+              : 'Jump directly into Overview, Notes, Solutions, Important Qs, or MCQ Quizzes'}
+          </p>
 
-          <div className="mt-5 space-y-4">
+          <div className="mt-2.5 sm:mt-3.5 space-y-2 sm:space-y-2.5">
             {book.chapters.map((chapter) => (
               <ChapterRow key={chapter.chapterKey} chapter={chapter} />
             ))}
           </div>
         </section>
+
+        {/* Crawler-accessible & reader-expandable book overview */}
+        {book.description && (
+          <details className="mt-4 sm:mt-6 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5 dark:border-slate-800/80 dark:bg-slate-900/40">
+            <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 select-none">
+              {isHi ? `${book.title} के बारे में` : `About ${book.title}`}
+            </summary>
+            <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300 max-w-3xl">
+              {book.description}
+            </p>
+          </details>
+        )}
       </div>
     </AppShell>
   );

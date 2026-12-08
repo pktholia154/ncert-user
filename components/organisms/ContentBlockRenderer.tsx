@@ -81,7 +81,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
   const firstH2Index = nested ? 0 : blocks.findIndex(isH2Block);
 
   return (
-    <div className={nested ? 'space-y-4' : 'space-y-7'}>
+    <div className={nested ? 'space-y-3' : 'space-y-4 sm:space-y-6'}>
       {blocks.map((block, blockIdx) => {
         switch (block.type) {
           case 'answerBox':
@@ -89,18 +89,18 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               <section
                 key={block.id}
                 id={block.id}
-                className="scroll-mt-28 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-5 sm:p-6 dark:border-indigo-900/70 dark:bg-indigo-950/30"
+                className="scroll-mt-24 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 sm:p-5 dark:border-indigo-900/70 dark:bg-indigo-950/30"
               >
-                <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
+                <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                   {block.heading}
                 </h2>
                 <RichAcademicText
                   text={block.summary}
                   asBlock
-                  className="mt-2.5 text-sm sm:text-base text-slate-700 dark:text-slate-200"
+                  className="mt-2 text-sm sm:text-base text-slate-700 dark:text-slate-200"
                 />
                 {block.keyFormula && (
-                  <div className="mt-4 rounded-lg border border-indigo-200/70 bg-white px-4 py-3 dark:border-indigo-900/60 dark:bg-slate-900/80">
+                  <div className="mt-3 rounded-lg border border-indigo-200/70 bg-white px-3 py-2 dark:border-indigo-900/60 dark:bg-slate-900/80">
                     <MathFormula latex={block.keyFormula} displayMode />
                   </div>
                 )}
@@ -174,11 +174,11 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
           case 'leadinList': {
             const ListTag = block.ordered ? 'ol' : 'ul';
             return (
-              <ListTag key={block.id} className="space-y-3 max-w-[74ch]">
+              <ListTag key={block.id} className="space-y-2 max-w-[74ch]">
                 {block.items.map((item, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300"
+                    className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2.5 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300"
                   >
                     {item.leadin && (
                       <span className="font-display font-semibold text-slate-900 dark:text-slate-100">
@@ -232,18 +232,18 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'glossaryList':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4 pt-3">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3 pt-2">
                 <div className="flex items-center gap-2">
-                  <BookMarked className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                  <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+                  <BookMarked className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                  <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
                     {block.title}
                   </h2>
                 </div>
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
                   {block.items.map((item) => (
                     <div
                       key={item.slug || item.term}
-                      className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/70"
                     >
                       <dt className="font-display text-sm font-semibold text-indigo-700 dark:text-indigo-300">
                         {item.term}
@@ -259,24 +259,24 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'exerciseGroup':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4 pt-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2.5 dark:border-slate-800">
-                  <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3 pt-1">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2 dark:border-slate-800">
+                  <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                     {block.groupTitle}
                   </h2>
-                  <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
-                    {block.questions.length} {block.questions.length === 1 ? 'Question' : 'Questions'}
+                  <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                    {block.questions.length} {block.questions.length === 1 ? 'Q' : 'Qs'}
                     {block.groupType ? ` · ${block.groupType.replace(/_/g, ' ')}` : ''}
                   </span>
                 </div>
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {block.questions.map((q) => (
                     <article
                       key={q.qId}
                       id={q.anchorId}
-                      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
                           Question {q.questionNo}
                         </span>
@@ -286,11 +286,11 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                           </span>
                         ) : null}
                       </div>
-                      <div className="mt-2 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="mt-1.5 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                         <RichAcademicText text={q.questionMd} asBlock />
                       </div>
-                      <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-                        <p className="mb-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <p className="mb-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                           Verified Solution
                         </p>
                         <ContentBlockRenderer blocks={q.answerBlocks} nested />
@@ -303,18 +303,18 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'importantMcqGroup':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4 pt-2">
-                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3 pt-1">
+                <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
                   {block.title}
                 </h2>
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {block.items.map((item, idx) => (
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
                     >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
                           Q{idx + 1}
                         </span>
@@ -333,20 +333,20 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                       </div>
 
                       {item.stimulusBlocks && item.stimulusBlocks.length > 0 && (
-                        <div className="mt-3">
+                        <div className="mt-2.5">
                           <ContentBlockRenderer blocks={item.stimulusBlocks} nested />
                         </div>
                       )}
 
-                      <div className="mt-3 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="mt-2 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                         <RichAcademicText text={item.questionMd} />
                       </div>
 
-                      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <ol className="mt-2.5 grid grid-cols-1 gap-1.5 sm:gap-2 sm:grid-cols-2">
                         {item.optionsMd.map((opt, oIdx) => (
                           <li
                             key={oIdx}
-                            className="flex items-start gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs sm:text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300"
+                            className="flex items-start gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs sm:text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300"
                           >
                             <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100 shrink-0">
                               ({String.fromCharCode(65 + oIdx)})
@@ -356,11 +356,11 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                         ))}
                       </ol>
 
-                      <details className="mt-3.5 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/25">
+                      <details className="mt-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3 py-2 dark:border-emerald-900/60 dark:bg-emerald-950/25">
                         <summary className="cursor-pointer text-xs font-semibold text-emerald-800 dark:text-emerald-300 select-none">
                           Show Correct Option & Explanation
                         </summary>
-                        <div className="mt-2.5 space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+                        <div className="mt-2 space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
                           <p className="font-semibold text-emerald-800 dark:text-emerald-300">
                             Correct Answer: ({String.fromCharCode(65 + item.answerIndex)}){' '}
                             <RichAcademicText text={item.optionsMd[item.answerIndex] ?? ''} />
@@ -376,25 +376,25 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'importantSubjectiveGroup':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4 pt-2">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3 pt-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+                  <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
                     {block.title}
                   </h2>
-                  <span className="font-mono-num text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <span className="font-mono-num text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                     {block.marksLabel} Each
                   </span>
                 </div>
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {block.items.map((item, idx) => (
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
                     >
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         <span className="font-semibold text-amber-700 dark:text-amber-300">
-                          Q{idx + 1} · {item.marks} Marks
+                          Q{idx + 1} · {item.marks}M
                         </span>
                         {item.difficulty && (
                           <>
@@ -416,16 +416,16 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                         )}
                       </div>
 
-                      <div className="mt-2 font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="mt-1.5 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                         <RichAcademicText text={item.questionMd} asBlock />
                       </div>
 
-                      <div className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+                      <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                         <ContentBlockRenderer blocks={item.answerBlocks} nested />
                       </div>
 
                       {item.cbseTip && (
-                        <div className="mt-4 rounded-lg border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                        <div className="mt-3 rounded-lg border border-amber-200/80 bg-amber-50/60 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
                           <span className="font-semibold">CBSE Marking Tip: </span>
                           <RichAcademicText text={item.cbseTip} />
                         </div>
@@ -438,20 +438,20 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'importantCaseGroup':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4 pt-2">
-                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3 pt-1">
+                <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
                   {block.title}
                 </h2>
-                <div className="space-y-5">
+                <div className="space-y-3.5">
                   {block.items.map((item, idx) => (
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
                     >
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
-                          Case Study {idx + 1} · {item.marks} Marks
+                          Case {idx + 1} · {item.marks}M
                         </span>
                         {item.topic && (
                           <>
@@ -461,32 +461,32 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                         )}
                       </div>
 
-                      <h3 className="mt-2 font-display text-lg font-semibold text-slate-900 dark:text-white">
+                      <h3 className="mt-1.5 font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                         {item.caseTitle}
                       </h3>
 
-                      <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+                      <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
                         <ContentBlockRenderer blocks={item.contextBlocks} nested />
                       </div>
 
-                      <div className="mt-4 space-y-4">
+                      <div className="mt-3 space-y-3">
                         {item.subQuestions.map((sq, sIdx) => (
                           <div
                             key={sIdx}
-                            className="border-l-2 border-indigo-300 pl-4 dark:border-indigo-700"
+                            className="rounded-lg border border-slate-200/80 bg-slate-50/40 p-3 dark:border-slate-800 dark:bg-slate-950/30"
                           >
-                            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
                               <span className="font-mono-num text-indigo-700 dark:text-indigo-300 mr-1.5">
                                 {sq.subLabel || `(${String.fromCharCode(97 + sIdx)})`}
                               </span>
                               <RichAcademicText text={sq.questionMd} />
                               {sq.marks ? (
-                                <span className="ml-2 font-mono-num text-xs font-normal text-slate-500">
+                                <span className="ml-1.5 font-mono-num text-[11px] font-normal text-slate-500">
                                   [{sq.marks}M]
                                 </span>
                               ) : null}
                             </div>
-                            <div className="mt-2">
+                            <div className="mt-1.5">
                               <ContentBlockRenderer blocks={sq.answerBlocks} nested />
                             </div>
                           </div>
@@ -503,16 +503,16 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               <figure
                 key={block.id}
                 id={block.id}
-                className="scroll-mt-28 rounded-xl border border-slate-200 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-900/70"
+                className="scroll-mt-24 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
               >
                 <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                   {block.title}
                 </figcaption>
-                <div className="mt-3 rounded-lg bg-white px-4 py-3 border border-slate-200/80 dark:border-slate-800 dark:bg-slate-950/60">
+                <div className="mt-2 rounded-lg bg-white px-3 py-2 border border-slate-200/80 dark:border-slate-800 dark:bg-slate-950/60">
                   <MathFormula latex={block.latex} displayMode />
                 </div>
                 {block.explanation && (
-                  <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                  <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                     <RichAcademicText text={block.explanation} />
                   </p>
                 )}
@@ -521,23 +521,23 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'formulaGrid':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-4">
-                <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-3">
+                <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
                   {block.title}
                 </h2>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:gap-3 md:grid-cols-2">
                   {block.items.map((item) => (
                     <div
                       key={item.label}
-                      className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/70"
                     >
                       <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                         {item.label}
                       </p>
-                      <div className="mt-2 py-1">
+                      <div className="mt-1.5 py-0.5">
                         <MathFormula latex={item.latex} displayMode />
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                         {item.note}
                       </p>
                     </div>
@@ -548,7 +548,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
 
           case 'comparisonTable':
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-28 space-y-2.5">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-2">
                 {block.title && (
                   <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                     {block.title}
@@ -563,7 +563,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                             <th
                               key={hIdx}
                               scope="col"
-                              className="px-3.5 py-2.5 font-display text-xs font-semibold text-slate-700 dark:text-slate-200"
+                              className="px-2.5 sm:px-3.5 py-2 font-display text-xs font-semibold text-slate-700 dark:text-slate-200"
                             >
                               <RichAcademicText text={header} />
                             </th>
@@ -577,7 +577,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                           {row.map((cell, cIdx) => (
                             <td
                               key={cIdx}
-                              className={`px-3.5 py-2.5 align-top leading-relaxed text-slate-700 dark:text-slate-300 ${
+                              className={`px-2.5 sm:px-3.5 py-2 align-top leading-relaxed text-slate-700 dark:text-slate-300 ${
                                 cIdx === 0 ? 'font-medium text-slate-900 dark:text-slate-100' : ''
                               }`}
                             >
@@ -597,19 +597,19 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               <section
                 key={block.id}
                 id={block.id}
-                className="scroll-mt-28 rounded-xl border border-slate-200 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-900/60"
+                className="scroll-mt-24 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/60"
               >
-                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                   {block.title}
                 </h2>
-                <ul className="mt-3 space-y-2.5">
+                <ul className="mt-2.5 space-y-2">
                   {block.points.map((pt, i) => (
                     <li
                       key={i}
-                      className="flex items-start gap-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300"
+                      className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300"
                     >
                       <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
                         aria-hidden="true"
                       />
                       <span>
@@ -670,7 +670,7 @@ function CalloutBlock({ block }: { block: Extract<ContentBlock, { type: 'callout
   return (
     <aside
       id={block.id}
-      className={`scroll-mt-28 rounded-xl border p-4 sm:p-5 ${styles.wrapper}`}
+      className={`scroll-mt-24 rounded-xl border p-3.5 sm:p-4 ${styles.wrapper}`}
     >
       <div className={`flex items-center gap-2 font-display text-sm sm:text-base font-semibold ${styles.title}`}>
         {styles.icon}
@@ -679,7 +679,7 @@ function CalloutBlock({ block }: { block: Extract<ContentBlock, { type: 'callout
       <RichAcademicText
         text={block.text}
         asBlock
-        className="mt-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200"
+        className="mt-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200"
       />
     </aside>
   );

@@ -39,13 +39,13 @@ export default async function StudyProgressPage({
 
   return (
     <AppShell medium={medium} navContext={navContext}>
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 sm:pt-9 pb-12">
+      <div className="mx-auto max-w-6xl px-3 sm:px-5 pt-3 sm:pt-5 pb-6 sm:pb-10">
         <Breadcrumbs items={breadcrumbs} />
-        <header className="mb-7">
+        <header className="mb-4">
           <h1 className="fluid-h1 font-bold text-slate-900 dark:text-white">
             {isHi ? 'आपका अध्ययन हब' : 'Personal Study Hub'}
           </h1>
-          <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-2xl">
+          <p className="sr-only">
             {isHi
               ? 'पढ़े गए अध्याय, सहेजे गए बुकमार्क और MCQ क्विज़ परिणाम एक स्थान पर देखें।'
               : 'Review your reading progress, saved chapter bookmarks, and MCQ quiz mastery scores.'}

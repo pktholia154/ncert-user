@@ -13,63 +13,47 @@ import type { EmblemSpec } from '@/lib/types/curriculum';
 
 const PALETTE_STYLES: Record<
   EmblemSpec['palette'],
-  { lightBg: string; darkBg: string; ring: string; ink: string; accent: string }
+  { surface: string; ring: string; ink: string }
 > = {
   indigo: {
-    lightBg: 'bg-indigo-50',
-    darkBg: 'dark:bg-indigo-950/60',
-    ring: 'border-indigo-200/80 dark:border-indigo-800/70',
-    ink: 'text-indigo-700 dark:text-indigo-300',
-    accent: '#4338CA',
+    surface: 'bg-gradient-to-br from-indigo-600 to-indigo-700 dark:from-indigo-500 dark:to-indigo-700',
+    ring: 'border-indigo-700/70 dark:border-indigo-400/30',
+    ink: 'text-white',
   },
   emerald: {
-    lightBg: 'bg-emerald-50',
-    darkBg: 'dark:bg-emerald-950/60',
-    ring: 'border-emerald-200/80 dark:border-emerald-800/70',
-    ink: 'text-emerald-700 dark:text-emerald-300',
-    accent: '#059669',
+    surface: 'bg-gradient-to-br from-emerald-600 to-teal-700 dark:from-emerald-500 dark:to-teal-700',
+    ring: 'border-emerald-700/70 dark:border-emerald-400/30',
+    ink: 'text-white',
   },
   amber: {
-    lightBg: 'bg-amber-50',
-    darkBg: 'dark:bg-amber-950/60',
-    ring: 'border-amber-200/80 dark:border-amber-800/70',
-    ink: 'text-amber-800 dark:text-amber-300',
-    accent: '#D97706',
+    surface: 'bg-gradient-to-br from-amber-600 to-orange-700 dark:from-amber-500 dark:to-orange-700',
+    ring: 'border-amber-700/70 dark:border-amber-400/30',
+    ink: 'text-white',
   },
   sky: {
-    lightBg: 'bg-sky-50',
-    darkBg: 'dark:bg-sky-950/60',
-    ring: 'border-sky-200/80 dark:border-sky-800/70',
-    ink: 'text-sky-700 dark:text-sky-300',
-    accent: '#0284C7',
+    surface: 'bg-gradient-to-br from-sky-600 to-blue-700 dark:from-sky-500 dark:to-blue-700',
+    ring: 'border-sky-700/70 dark:border-sky-400/30',
+    ink: 'text-white',
   },
   rose: {
-    lightBg: 'bg-rose-50',
-    darkBg: 'dark:bg-rose-950/60',
-    ring: 'border-rose-200/80 dark:border-rose-800/70',
-    ink: 'text-rose-700 dark:text-rose-300',
-    accent: '#E11D48',
+    surface: 'bg-gradient-to-br from-rose-600 to-pink-700 dark:from-rose-500 dark:to-pink-700',
+    ring: 'border-rose-700/70 dark:border-rose-400/30',
+    ink: 'text-white',
   },
   violet: {
-    lightBg: 'bg-violet-50',
-    darkBg: 'dark:bg-violet-950/60',
-    ring: 'border-violet-200/80 dark:border-violet-800/70',
-    ink: 'text-violet-700 dark:text-violet-300',
-    accent: '#7C3AED',
+    surface: 'bg-gradient-to-br from-violet-600 to-purple-700 dark:from-violet-500 dark:to-purple-700',
+    ring: 'border-violet-700/70 dark:border-violet-400/30',
+    ink: 'text-white',
   },
   teal: {
-    lightBg: 'bg-teal-50',
-    darkBg: 'dark:bg-teal-950/60',
-    ring: 'border-teal-200/80 dark:border-teal-800/70',
-    ink: 'text-teal-700 dark:text-teal-300',
-    accent: '#0D9488',
+    surface: 'bg-gradient-to-br from-teal-600 to-cyan-700 dark:from-teal-500 dark:to-cyan-700',
+    ring: 'border-teal-700/70 dark:border-teal-400/30',
+    ink: 'text-white',
   },
   slate: {
-    lightBg: 'bg-slate-100',
-    darkBg: 'dark:bg-slate-800',
-    ring: 'border-slate-200 dark:border-slate-700',
-    ink: 'text-slate-700 dark:text-slate-200',
-    accent: '#475569',
+    surface: 'bg-gradient-to-br from-slate-700 to-slate-800 dark:from-slate-600 dark:to-slate-800',
+    ring: 'border-slate-800/70 dark:border-slate-500/30',
+    ink: 'text-white',
   },
 };
 
@@ -107,41 +91,41 @@ export function GeneratedEmblem({ emblem, size = 'md', label }: GeneratedEmblemP
   const style = PALETTE_STYLES[emblem.palette] ?? PALETTE_STYLES.indigo;
   const dimensions =
     size === 'sm'
-      ? 'h-10 w-10 rounded-lg'
+      ? 'h-8 w-8 rounded-lg'
       : size === 'lg'
-        ? 'h-14 w-14 rounded-xl'
-        : 'h-12 w-12 rounded-xl';
+        ? 'h-11 w-11 sm:h-12 sm:w-12 rounded-xl'
+        : 'h-10 w-10 sm:h-11 sm:w-11 rounded-lg';
 
   const codeSize =
-    size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-base' : 'text-sm';
+    size === 'sm' ? 'text-[11px]' : size === 'lg' ? 'text-sm sm:text-base' : 'text-xs sm:text-sm';
 
   const iconSize =
-    size === 'sm' ? 'h-3.5 w-3.5' : size === 'lg' ? 'h-4 w-4' : 'h-3.5 w-3.5';
+    size === 'sm' ? 'h-3 w-3' : size === 'lg' ? 'h-3.5 w-3.5' : 'h-3 w-3';
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden border flex flex-col items-center justify-center select-none ${dimensions} ${style.lightBg} ${style.darkBg} ${style.ring} ${style.ink}`}
+      className={`relative shrink-0 overflow-hidden border shadow-xs flex flex-col items-center justify-center select-none ${dimensions} ${style.surface} ${style.ring} ${style.ink}`}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
       <svg
         viewBox="0 0 48 48"
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.12] dark:opacity-[0.2]"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.18]"
         aria-hidden="true"
       >
         <path
           d="M0 16 H48 M0 32 H48 M16 0 V48 M32 0 V48"
-          stroke={style.accent}
-          strokeWidth="0.75"
+          stroke="currentColor"
+          strokeWidth="0.9"
           fill="none"
         />
-        <circle cx="40" cy="8" r="10" fill={style.accent} />
+        <circle cx="40" cy="8" r="11" fill="currentColor" />
       </svg>
       <span className={`relative font-mono-num font-bold tracking-tight leading-none ${codeSize}`}>
         {emblem.code}
       </span>
-      <span className="relative mt-0.5 opacity-80">
+      <span className="relative mt-0.5 opacity-90">
         {renderMotifIcon(emblem.motif, iconSize)}
       </span>
     </div>

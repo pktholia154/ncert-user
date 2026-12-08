@@ -92,12 +92,12 @@ export function ModuleStickyTabs({
   return (
     <div
       data-nosnippet="true"
-      className="sticky top-13 sm:top-14 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/95"
+      className="sticky top-12 sm:top-13 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/95"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 flex items-center justify-between gap-3">
+      <div className="mx-auto max-w-6xl px-3 sm:px-5 flex items-center justify-between gap-2">
         <nav
           aria-label="Chapter study modules"
-          className="flex items-center gap-1 overflow-x-auto py-2 no-scrollbar"
+          className="flex items-center gap-1 overflow-x-auto py-1.5 no-scrollbar"
         >
           {MODULE_TABS.map((tab) => {
             const active = tab.slug === activeModule;
@@ -106,7 +106,7 @@ export function ModuleStickyTabs({
                 key={tab.slug}
                 href={`${baseHref}/${tab.slug}`}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[38px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[32px] sm:min-h-[34px] inline-flex items-center rounded-lg px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -118,7 +118,7 @@ export function ModuleStickyTabs({
           })}
         </nav>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -132,7 +132,7 @@ export function ModuleStickyTabs({
             }
             aria-pressed={bookmarked}
             aria-label={bookmarked ? 'Remove chapter bookmark' : 'Bookmark chapter'}
-            className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-lg border px-2 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex min-h-[32px] min-w-[32px] items-center justify-center gap-1 rounded-lg border px-2 sm:px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               bookmarked
                 ? 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -165,7 +165,7 @@ export function ModuleStickyTabs({
             }
             aria-pressed={completed}
             aria-label={completed ? 'Mark chapter incomplete' : 'Mark chapter completed'}
-            className={`inline-flex min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-lg border px-2 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex min-h-[32px] min-w-[32px] items-center justify-center gap-1 rounded-lg border px-2 sm:px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               completed
                 ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -192,7 +192,7 @@ export function CollapsibleToc({
     <aside
       aria-label="Table of Contents"
       data-nosnippet="true"
-      className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
     >
       <button
         type="button"
@@ -200,8 +200,8 @@ export function CollapsibleToc({
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-900 dark:text-slate-100"
       >
-        <span className="inline-flex items-center gap-2">
-          <ListTree className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5">
+          <ListTree className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
           <span>On This Page ({items.length})</span>
         </span>
         {open ? (
@@ -212,7 +212,7 @@ export function CollapsibleToc({
       </button>
 
       {open && (
-        <ol className="mt-3 space-y-1.5 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+        <ol className="mt-2 space-y-1 border-t border-slate-200/80 pt-2 dark:border-slate-800">
           {items.map((item) => (
             <li key={item.id}>
               <a
