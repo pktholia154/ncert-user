@@ -4,7 +4,11 @@ import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/organisms/AppShell';
 import { StudyProgressHub } from '@/components/organisms/StudyProgressHub';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
-import { isValidMedium } from '@/lib/data/firestore-reader';
+import {
+  buildAppNavContext,
+  getTaxonomyByMedium,
+  isValidMedium,
+} from '@/lib/data/firestore-reader';
 
 export const metadata: Metadata = {
   title: 'Study Hub & Saved Progress',
@@ -25,6 +29,8 @@ export default async function StudyProgressPage({
     notFound();
   }
 
+  const taxonomy = await getTaxonomyByMedium(medium);
+  const navContext = await buildAppNavContext(taxonomy);
   const isHi = medium === 'hi';
   const breadcrumbs = [
     { name: isHi ? 'होम' : 'Home', href: `/${medium}` },
@@ -32,7 +38,7 @@ export default async function StudyProgressPage({
   ];
 
   return (
-    <AppShell medium={medium}>
+    <AppShell medium={medium} navContext={navContext}>
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 sm:pt-9 pb-12">
         <Breadcrumbs items={breadcrumbs} />
         <header className="mb-7">

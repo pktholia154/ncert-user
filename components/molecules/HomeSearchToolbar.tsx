@@ -9,9 +9,14 @@ import type { MediumId, SearchHit } from '@/lib/types/curriculum';
 interface HomeSearchToolbarProps {
   medium: MediumId;
   searchIndex: SearchHit[];
+  hasHindiContent?: boolean;
 }
 
-export function HomeSearchToolbar({ medium, searchIndex }: HomeSearchToolbarProps) {
+export function HomeSearchToolbar({
+  medium,
+  searchIndex,
+  hasHindiContent = false,
+}: HomeSearchToolbarProps) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const isHi = medium === 'hi';
@@ -41,7 +46,7 @@ export function HomeSearchToolbar({ medium, searchIndex }: HomeSearchToolbarProp
             placeholder={
               isHi
                 ? 'अध्याय, विषय या पुस्तक खोजें...'
-                : 'Search chapters, topics, or nutrients (e.g. Mindful Eating)...'
+                : 'Search published NCERT chapters, subjects, or topics...'
             }
             className="w-full min-h-[46px] rounded-xl border border-slate-200 bg-white pl-10 pr-10 py-2.5 text-base text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
             autoComplete="off"
@@ -89,46 +94,52 @@ export function HomeSearchToolbar({ medium, searchIndex }: HomeSearchToolbarProp
               </ul>
             ) : (
               <div className="px-4 py-5 text-sm text-slate-600 dark:text-slate-400">
-                No chapters matched <span className="font-semibold text-slate-900 dark:text-slate-100">&ldquo;{query}&rdquo;</span>. Try searching &ldquo;Mindful Eating&rdquo;, &ldquo;Science&rdquo;, or &ldquo;Curiosity&rdquo;.
+                No chapters matched{' '}
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  &ldquo;{query}&rdquo;
+                </span>
+                . Try searching by chapter title, subject, or class name.
               </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Language Medium Switcher (Crawlable Links, Zero Facet Trap) */}
-      <div className="flex items-center gap-2 shrink-0">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <Languages className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">{isHi ? 'माध्यम:' : 'Medium:'}</span>
-        </span>
-        <div
-          className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900"
-          role="group"
-          aria-label="Language medium filter"
-        >
-          <Link
-            href="/en"
-            className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              medium === 'en'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
+      {/* Language Medium Switcher (Shown only when Hindi medium has live published chapters or is active) */}
+      {(hasHindiContent || isHi) && (
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <Languages className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">{isHi ? 'माध्यम:' : 'Medium:'}</span>
+          </span>
+          <div
+            className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900"
+            role="group"
+            aria-label="Language medium filter"
           >
-            English
-          </Link>
-          <Link
-            href="/hi"
-            className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              medium === 'hi'
-                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            हिन्दी
-          </Link>
+            <Link
+              href="/en"
+              className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                medium === 'en'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              English
+            </Link>
+            <Link
+              href="/hi"
+              className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                medium === 'hi'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              हिन्दी
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

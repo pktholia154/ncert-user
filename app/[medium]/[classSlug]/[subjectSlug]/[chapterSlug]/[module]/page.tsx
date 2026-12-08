@@ -17,15 +17,21 @@ import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
 import { ReviewerBadge } from '@/components/molecules/ReviewerBadge';
 import {
+  buildAppNavContext,
+  getAvailableMediumsForRoute,
   getChapterFull,
   isValidMedium,
+  lookupLiveRouteRegistryDoc,
   normalizeModuleSlug,
 } from '@/lib/data/firestore-reader';
 import {
   buildModuleJsonLd,
+  buildOgImageUrl,
   formatModuleLabel,
   getCanonicalUrl,
   getHreflangAlternates,
+  sanitizeMetaDescription,
+  sanitizeMetaTitle,
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
@@ -56,34 +62,64 @@ export async function generateMetadata({
   }
 
   const { taxonomy, chapter } = data;
+  const availableMediums = await getAvailableMediumsForRoute(
+    { type: 'chapter', classSlug, subjectSlug, chapterSlug },
+    taxonomy,
+  );
   const moduleLabel = formatModuleLabel(moduleSlug);
   const seoMeta = chapter.moduleSeo?.[moduleSlug];
-  const title =
-    seoMeta?.metaTitle ||
-    `${chapter.title} — ${moduleLabel} (${chapter.className} ${chapter.subjectName})`;
-  const description =
-    seoMeta?.metaDescription ||
-    `${moduleLabel} for NCERT ${chapter.className} ${chapter.subjectName} Chapter ${chapter.number}: ${chapter.title}. ${chapter.shortDescription}`;
+
+  const fallbackTitle = `${chapter.title} — ${moduleLabel} (${chapter.className} ${chapter.subjectName})`;
+  const title = sanitizeMetaTitle(seoMeta?.metaTitle, fallbackTitle, {
+    className: chapter.className,
+  });
+
+  const fallbackDescription =
+    moduleSlug === 'overview'
+      ? `${moduleLabel} for NCERT ${chapter.className} ${chapter.subjectName} Chapter ${chapter.number}: ${chapter.title}. ${chapter.shortDescription}`
+      : `${moduleLabel} for NCERT ${chapter.className} ${chapter.subjectName} (${chapter.bookTitle}) Chapter ${chapter.number}: ${chapter.title}.`;
+  const description = sanitizeMetaDescription(seoMeta?.metaDescription, fallbackDescription);
+
+  const canonicalUrl = getCanonicalUrl(
+    `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+  );
+  const fullTitle = `${title} | ${SITE_NAME}`;
+  const ogImageUrl = buildOgImageUrl({
+    title,
+    subtitle: description,
+    badge: `${chapter.className} ${chapter.subjectName} · ${moduleLabel}`,
+  });
 
   return {
     title,
-    description: description.slice(0, 165),
+    description,
     alternates: {
-      canonical: getCanonicalUrl(
-        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
-      ),
+      canonical: canonicalUrl,
       languages: getHreflangAlternates(
         `/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+        availableMediums,
       ),
     },
     openGraph: {
-      title: `${title} | ${SITE_NAME}`,
-      description: description.slice(0, 165),
-      url: getCanonicalUrl(
-        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
-      ),
+      title: fullTitle,
+      description,
+      url: canonicalUrl,
       locale: taxonomy.locale,
       type: 'article',
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: fullTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
@@ -111,10 +147,21 @@ export default async function ModuleReaderPage({
 
   const data = await getChapterFull(medium, classSlug, subjectSlug, chapterSlug);
   if (!data) {
+    const regEntry =
+      (await lookupLiveRouteRegistryDoc(
+        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}/${moduleSlug}`,
+      )) ??
+      (await lookupLiveRouteRegistryDoc(
+        `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}`,
+      ));
+    if (regEntry?.statusCode === 301 && regEntry.toPath) {
+      permanentRedirect(regEntry.toPath);
+    }
     notFound();
   }
 
   const { taxonomy, classItem, book, chapter, prevChapter, nextChapter } = data;
+  const navContext = await buildAppNavContext(taxonomy);
   const isHi = medium === 'hi';
   const moduleLabel = formatModuleLabel(moduleSlug);
   const seoMeta = chapter.moduleSeo?.[moduleSlug];
@@ -136,7 +183,7 @@ export default async function ModuleReaderPage({
   const tocItems = moduleSlug === 'quiz' ? [] : extractTocItems(activeBlocks);
 
   return (
-    <AppShell medium={medium}>
+    <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="module-jsonld" data={jsonLd} />
 
       {/* Sticky Module-Switcher Tabs + Bookmark / Mark Done Actions */}
@@ -173,11 +220,13 @@ export default async function ModuleReaderPage({
           <h1 className="mt-2 fluid-h1 font-bold text-slate-900 dark:text-white">
             {h1Text}
           </h1>
-          <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
-            {chapter.shortDescription}
-          </p>
+          {moduleSlug === 'overview' && (
+            <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
+              {chapter.shortDescription}
+            </p>
+          )}
 
-          {chapter.sourcePdf?.downloadUrl && (
+          {moduleSlug === 'overview' && chapter.sourcePdf?.downloadUrl && (
             <div className="mt-4">
               <a
                 href={chapter.sourcePdf.downloadUrl}
@@ -223,7 +272,7 @@ export default async function ModuleReaderPage({
 
             {/* E-E-A-T Academic Reviewer Verification Badge */}
             <div className="pt-2">
-              <ReviewerBadge reviewer={chapter.reviewer} />
+              <ReviewerBadge reviewer={chapter.reviewer} moduleLabel={moduleLabel} />
             </div>
 
             {/* Prev / Next Chapter Navigation */}

@@ -7,36 +7,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
-import {
-  getAppletDb,
-  getDefaultCurriculumDb,
-  getFirebaseAuth,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-  testFirestoreConnection,
-} from '@/lib/firebase/client';
+import type { User } from 'firebase/auth';
 import { sanitizeFirestoreId } from '@/lib/firebase/validation';
 import type {
   BookmarkRecord,
@@ -52,9 +26,16 @@ const STORAGE_KEYS = {
   progress: 'ncert_plus_progress_v1',
   bookmarks: 'ncert_plus_bookmarks_v1',
   attempts: 'ncert_plus_attempts_v1',
+  authSession: 'ncert_plus_auth_session_v1',
 };
 
 type ThemeMode = 'light' | 'dark';
+
+type FirebaseRuntimeModules = {
+  authMod: typeof import('firebase/auth');
+  fsMod: typeof import('firebase/firestore');
+  clientMod: typeof import('@/lib/firebase/client');
+};
 
 interface StudyContextValue {
   theme: ThemeMode;
@@ -63,7 +44,6 @@ interface StudyContextValue {
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
-  defaultDbStatus: 'connected' | 'auth-required' | 'checking';
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   progressList: StudyProgressRecord[];
@@ -111,6 +91,15 @@ function safeWriteLocal<T>(key: string, value: T): void {
   }
 }
 
+function safeRemoveLocal(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 class FirestoreErrorBoundary extends Component<
   { children: React.ReactNode },
   { hasError: boolean; message: string }
@@ -152,114 +141,108 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [defaultDbStatus, setDefaultDbStatus] = useState<
-    'connected' | 'auth-required' | 'checking'
-  >('checking');
 
   const [progressList, setProgressList] = useState<StudyProgressRecord[]>([]);
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>([]);
   const [quizAttempts, setQuizAttempts] = useState<QuizAttemptRecord[]>([]);
 
-  // 1. Hydrate theme, offline progress, and Pillar 3 marketing param cleanup post-mount
-  useEffect(() => {
-    let active = true;
-    const isDarkDom = document.documentElement.classList.contains('dark');
-    const savedTheme = safeReadLocal<ThemeMode | null>(STORAGE_KEYS.theme, null);
-    const initial: ThemeMode = savedTheme ?? (isDarkDom ? 'dark' : 'light');
-    document.documentElement.classList.toggle('dark', initial === 'dark');
+  const firebasePromiseRef = useRef<Promise<FirebaseRuntimeModules> | null>(null);
+  const authListenerAttachedRef = useRef(false);
+  const unsubRef = useRef<{
+    auth: (() => void) | null;
+    progress: (() => void) | null;
+    bookmarks: (() => void) | null;
+    attempts: (() => void) | null;
+  }>({
+    auth: null,
+    progress: null,
+    bookmarks: null,
+    attempts: null,
+  });
 
-    queueMicrotask(() => {
-      if (!active) return;
-      setTheme(initial);
-      setProgressList(safeReadLocal<StudyProgressRecord[]>(STORAGE_KEYS.progress, []));
-      setBookmarks(safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []));
-      setQuizAttempts(safeReadLocal<QuizAttemptRecord[]>(STORAGE_KEYS.attempts, []));
-    });
-
-    // Strip marketing tracking params without reload (Pillar 3)
-    try {
-      const url = new URL(window.location.href);
-      const marketingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid'];
-      let modified = false;
-      for (const param of marketingParams) {
-        if (url.searchParams.has(param)) {
-          url.searchParams.delete(param);
-          modified = true;
-        }
-      }
-      if (modified) {
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-      }
-    } catch {
-      // Ignore URL parsing errors
+  const loadFirebaseModules = useCallback((): Promise<FirebaseRuntimeModules> => {
+    if (!firebasePromiseRef.current) {
+      firebasePromiseRef.current = Promise.all([
+        import('firebase/auth'),
+        import('firebase/firestore'),
+        import('@/lib/firebase/client'),
+      ]).then(([authMod, fsMod, clientMod]) => ({ authMod, fsMod, clientMod }));
     }
-
-    // Run mandatory Firebase connection probe
-    void testFirestoreConnection();
-
-    return () => {
-      active = false;
-    };
+    return firebasePromiseRef.current;
   }, []);
 
-  // 2. Listen to Firebase Auth state & sync private user collections + verify (default) DB access
-  useEffect(() => {
-    const auth = getFirebaseAuth();
-    let unsubProgress: (() => void) | null = null;
-    let unsubBookmarks: (() => void) | null = null;
-    let unsubAttempts: (() => void) | null = null;
+  /**
+   * Lazily initializes Firebase Auth + provisioned Applet Firestore DB
+   * ONLY when a user explicitly signs in or returns with an active session hint.
+   * Anonymous visitors and search/AI crawlers incur zero Firebase XHRs or auth iframes.
+   */
+  const ensureFirebaseActivated = useCallback(async (): Promise<FirebaseRuntimeModules> => {
+    const mods = await loadFirebaseModules();
+    if (authListenerAttachedRef.current) {
+      return mods;
+    }
+    authListenerAttachedRef.current = true;
 
-    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
+    const { authMod, fsMod, clientMod } = mods;
+    const auth = clientMod.getFirebaseAuth();
+
+    void clientMod.testFirestoreConnection();
+
+    unsubRef.current.auth = authMod.onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
 
-      // Clean up prior listeners
-      unsubProgress?.();
-      unsubBookmarks?.();
-      unsubAttempts?.();
-      unsubProgress = null;
-      unsubBookmarks = null;
-      unsubAttempts = null;
+      // Clean up prior authenticated user listeners
+      unsubRef.current.progress?.();
+      unsubRef.current.bookmarks?.();
+      unsubRef.current.attempts?.();
+      unsubRef.current.progress = null;
+      unsubRef.current.bookmarks = null;
+      unsubRef.current.attempts = null;
 
-      // Probe existing ncert-plus `(default)` Firestore database using allowed medium filter
-      try {
-        const defaultDb = getDefaultCurriculumDb();
-        await getDocs(query(collection(defaultDb, 'taxonomy'), where('medium', '==', 'en'), limit(1)));
-        setDefaultDbStatus('connected');
-      } catch {
-        setDefaultDbStatus('auth-required');
+      if (!nextUser) {
+        safeRemoveLocal(STORAGE_KEYS.authSession);
+        return;
       }
 
-      if (!nextUser) return;
+      safeWriteLocal(STORAGE_KEYS.authSession, '1');
 
-      const db = getAppletDb();
-      const userDocRef = doc(db, 'users', nextUser.uid);
+      const db = clientMod.getAppletDb();
+      const userDocRef = fsMod.doc(db, 'users', nextUser.uid);
 
       // Ensure parent UserProfile document exists (Master Gate prerequisite)
       try {
-        const snap = await getDoc(userDocRef);
+        const snap = await fsMod.getDoc(userDocRef);
         if (!snap.exists()) {
-          await setDoc(userDocRef, {
+          await fsMod.setDoc(userDocRef, {
             uid: nextUser.uid,
             displayName: (nextUser.displayName || 'Student').slice(0, 120),
             email: (nextUser.email || '').slice(0, 180),
             preferredMedium: 'en',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+            createdAt: fsMod.serverTimestamp(),
+            updatedAt: fsMod.serverTimestamp(),
           });
         }
       } catch (err) {
         try {
-          handleFirestoreError(err, OperationType.WRITE, `users/${nextUser.uid}`);
+          clientMod.handleFirestoreError(
+            err,
+            clientMod.OperationType.WRITE,
+            `users/${nextUser.uid}`,
+          );
         } catch {
-          // Non-fatal fallback to offline persistence if rules block unverified account
+          // Non-fatal fallback to offline persistence
         }
       }
 
-      // Attach live listeners only when authenticated
+      // Attach bounded live listeners ONLY to the provisioned applet DB when authenticated
       const progressPath = `users/${nextUser.uid}/progress`;
-      unsubProgress = onSnapshot(
-        query(collection(db, progressPath), where('userId', '==', nextUser.uid)),
+      unsubRef.current.progress = fsMod.onSnapshot(
+        fsMod.query(
+          fsMod.collection(db, progressPath),
+          fsMod.where('userId', '==', nextUser.uid),
+          fsMod.limit(50),
+        ),
         (snap) => {
           const items: StudyProgressRecord[] = snap.docs
             .map((d) => {
@@ -267,8 +250,8 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
               return {
                 chapterKey: String(data.chapterKey ?? d.id),
                 medium: (data.medium === 'hi' ? 'hi' : 'en') as MediumId,
-                classSlug: String(data.classSlug ?? 'class-10'),
-                subjectSlug: String(data.subjectSlug ?? 'mathematics'),
+                classSlug: String(data.classSlug ?? ''),
+                subjectSlug: String(data.subjectSlug ?? ''),
                 chapterSlug: String(data.chapterSlug ?? ''),
                 chapterTitle: String(data.chapterTitle ?? ''),
                 subjectName: String(data.subjectSlug ?? '').replace(/-/g, ' '),
@@ -291,7 +274,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         },
         (err) => {
           try {
-            handleFirestoreError(err, OperationType.LIST, progressPath);
+            clientMod.handleFirestoreError(err, clientMod.OperationType.LIST, progressPath);
           } catch {
             // Keep offline local state intact
           }
@@ -299,8 +282,12 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       );
 
       const bookmarksPath = `users/${nextUser.uid}/bookmarks`;
-      unsubBookmarks = onSnapshot(
-        query(collection(db, bookmarksPath), where('userId', '==', nextUser.uid)),
+      unsubRef.current.bookmarks = fsMod.onSnapshot(
+        fsMod.query(
+          fsMod.collection(db, bookmarksPath),
+          fsMod.where('userId', '==', nextUser.uid),
+          fsMod.limit(50),
+        ),
         (snap) => {
           const items: BookmarkRecord[] = snap.docs.map((d) => {
             const data = d.data();
@@ -322,7 +309,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         },
         (err) => {
           try {
-            handleFirestoreError(err, OperationType.LIST, bookmarksPath);
+            clientMod.handleFirestoreError(err, clientMod.OperationType.LIST, bookmarksPath);
           } catch {
             // Keep offline state
           }
@@ -330,8 +317,12 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       );
 
       const attemptsPath = `users/${nextUser.uid}/quiz_attempts`;
-      unsubAttempts = onSnapshot(
-        query(collection(db, attemptsPath), where('userId', '==', nextUser.uid)),
+      unsubRef.current.attempts = fsMod.onSnapshot(
+        fsMod.query(
+          fsMod.collection(db, attemptsPath),
+          fsMod.where('userId', '==', nextUser.uid),
+          fsMod.limit(50),
+        ),
         (snap) => {
           const items: QuizAttemptRecord[] = snap.docs
             .map((d) => {
@@ -358,7 +349,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         },
         (err) => {
           try {
-            handleFirestoreError(err, OperationType.LIST, attemptsPath);
+            clientMod.handleFirestoreError(err, clientMod.OperationType.LIST, attemptsPath);
           } catch {
             // Keep offline state
           }
@@ -366,13 +357,76 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       );
     });
 
+    return mods;
+  }, [loadFirebaseModules]);
+
+  // 1. Hydrate theme, offline study state, strip marketing params, and restore session ONLY if previously signed in
+  useEffect(() => {
+    let active = true;
+    const isDarkDom = document.documentElement.classList.contains('dark');
+    const savedTheme = safeReadLocal<ThemeMode | null>(STORAGE_KEYS.theme, null);
+    const initial: ThemeMode = savedTheme ?? (isDarkDom ? 'dark' : 'light');
+    document.documentElement.classList.toggle('dark', initial === 'dark');
+
+    const hasPriorAuthSession =
+      safeReadLocal<string | null>(STORAGE_KEYS.authSession, null) === '1';
+
+    queueMicrotask(() => {
+      if (!active) return;
+      setTheme(initial);
+      setProgressList(safeReadLocal<StudyProgressRecord[]>(STORAGE_KEYS.progress, []));
+      setBookmarks(safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []));
+      setQuizAttempts(safeReadLocal<QuizAttemptRecord[]>(STORAGE_KEYS.attempts, []));
+      if (!hasPriorAuthSession) {
+        setAuthReady(true);
+      }
+    });
+
+    // Strip marketing tracking params without reload (Pillar 3)
+    try {
+      const url = new URL(window.location.href);
+      const marketingParams = [
+        'utm_source',
+        'utm_medium',
+        'utm_campaign',
+        'utm_term',
+        'utm_content',
+        'gclid',
+        'fbclid',
+      ];
+      let modified = false;
+      for (const param of marketingParams) {
+        if (url.searchParams.has(param)) {
+          url.searchParams.delete(param);
+          modified = true;
+        }
+      }
+      if (modified) {
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+
+    // Only hydrate Firebase SDK if this browser already has an authenticated user session
+    if (hasPriorAuthSession) {
+      void ensureFirebaseActivated();
+    }
+
+    const currentUnsubs = unsubRef.current;
     return () => {
-      unsubAuth();
-      unsubProgress?.();
-      unsubBookmarks?.();
-      unsubAttempts?.();
+      active = false;
+      currentUnsubs.auth?.();
+      currentUnsubs.progress?.();
+      currentUnsubs.bookmarks?.();
+      currentUnsubs.attempts?.();
+      currentUnsubs.auth = null;
+      currentUnsubs.progress = null;
+      currentUnsubs.bookmarks = null;
+      currentUnsubs.attempts = null;
+      authListenerAttachedRef.current = false;
     };
-  }, []);
+  }, [ensureFirebaseActivated]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -387,7 +441,12 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithPopup(getFirebaseAuth(), googleProvider);
+      const { authMod, clientMod } = await ensureFirebaseActivated();
+      await authMod.signInWithPopup(
+        clientMod.getFirebaseAuth(),
+        clientMod.getGoogleProvider(),
+      );
+      safeWriteLocal(STORAGE_KEYS.authSession, '1');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unable to sign in with Google.';
       if (!msg.includes('popup-closed-by-user')) {
@@ -396,15 +455,21 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setSigningIn(false);
     }
-  }, []);
+  }, [ensureFirebaseActivated]);
 
   const signOutUser = useCallback(async () => {
+    safeRemoveLocal(STORAGE_KEYS.authSession);
+    if (!firebasePromiseRef.current) {
+      setUser(null);
+      return;
+    }
     try {
-      await signOut(getFirebaseAuth());
+      const { authMod, clientMod } = await loadFirebaseModules();
+      await authMod.signOut(clientMod.getFirebaseAuth());
     } catch {
       // Ignore signout error
     }
-  }, []);
+  }, [loadFirebaseModules]);
 
   const upsertProgress = useCallback(
     async (entry: Omit<StudyProgressRecord, 'updatedAtIso'>) => {
@@ -422,23 +487,24 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       const safeKey = sanitizeFirestoreId(entry.chapterKey);
       const docPath = `users/${user.uid}/progress/${safeKey}`;
       try {
-        const db = getAppletDb();
-        const ref = doc(db, 'users', user.uid, 'progress', safeKey);
-        const existingSnap = await getDoc(ref);
+        const { fsMod, clientMod } = await loadFirebaseModules();
+        const db = clientMod.getAppletDb();
+        const ref = fsMod.doc(db, 'users', user.uid, 'progress', safeKey);
+        const existingSnap = await fsMod.getDoc(ref);
         if (existingSnap.exists()) {
-          await setDoc(
+          await fsMod.setDoc(
             ref,
             {
               lastModule: entry.lastModule,
               percentComplete: Math.min(100, Math.max(0, Math.round(entry.percentComplete))),
               completed: Boolean(entry.completed),
               chapterTitle: entry.chapterTitle.slice(0, 180),
-              updatedAt: serverTimestamp(),
+              updatedAt: fsMod.serverTimestamp(),
             },
             { merge: true },
           );
         } else {
-          await setDoc(ref, {
+          await fsMod.setDoc(ref, {
             userId: user.uid,
             chapterKey: safeKey,
             medium: entry.medium,
@@ -449,19 +515,20 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
             lastModule: entry.lastModule,
             percentComplete: Math.min(100, Math.max(0, Math.round(entry.percentComplete))),
             completed: Boolean(entry.completed),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+            createdAt: fsMod.serverTimestamp(),
+            updatedAt: fsMod.serverTimestamp(),
           });
         }
       } catch (err) {
         try {
-          handleFirestoreError(err, OperationType.WRITE, docPath);
+          const { clientMod } = await loadFirebaseModules();
+          clientMod.handleFirestoreError(err, clientMod.OperationType.WRITE, docPath);
         } catch {
           // Offline progress already saved locally
         }
       }
     },
-    [user],
+    [user, loadFirebaseModules],
   );
 
   const recordChapterVisit = useCallback(
@@ -509,10 +576,14 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         if (user) {
           const path = `users/${user.uid}/bookmarks/${safeId}`;
           try {
-            await deleteDoc(doc(getAppletDb(), 'users', user.uid, 'bookmarks', safeId));
+            const { fsMod, clientMod } = await loadFirebaseModules();
+            await fsMod.deleteDoc(
+              fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId),
+            );
           } catch (err) {
             try {
-              handleFirestoreError(err, OperationType.DELETE, path);
+              const { clientMod } = await loadFirebaseModules();
+              clientMod.handleFirestoreError(err, clientMod.OperationType.DELETE, path);
             } catch {
               // Offline state updated
             }
@@ -536,16 +607,21 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         if (user) {
           const path = `users/${user.uid}/bookmarks/${safeId}`;
           try {
-            await setDoc(doc(getAppletDb(), 'users', user.uid, 'bookmarks', safeId), {
-              userId: user.uid,
-              chapterKey: safeId,
-              title: item.title.slice(0, 180),
-              href: item.href.slice(0, 256),
-              createdAt: serverTimestamp(),
-            });
+            const { fsMod, clientMod } = await loadFirebaseModules();
+            await fsMod.setDoc(
+              fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId),
+              {
+                userId: user.uid,
+                chapterKey: safeId,
+                title: item.title.slice(0, 180),
+                href: item.href.slice(0, 256),
+                createdAt: fsMod.serverTimestamp(),
+              },
+            );
           } catch (err) {
             try {
-              handleFirestoreError(err, OperationType.CREATE, path);
+              const { clientMod } = await loadFirebaseModules();
+              clientMod.handleFirestoreError(err, clientMod.OperationType.CREATE, path);
             } catch {
               // Offline state updated
             }
@@ -553,7 +629,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [bookmarks, user],
+    [bookmarks, user, loadFirebaseModules],
   );
 
   const recordQuizAttempt = useCallback(
@@ -565,7 +641,9 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       total: number;
       accuracyPercent: number;
     }) => {
-      const attemptId = sanitizeFirestoreId(`att_${Date.now()}_${Math.floor(Math.random() * 9999)}`);
+      const attemptId = sanitizeFirestoreId(
+        `att_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+      );
       const localRecord: QuizAttemptRecord = {
         id: attemptId,
         ...attempt,
@@ -580,25 +658,30 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       if (!user) return;
       const path = `users/${user.uid}/quiz_attempts/${attemptId}`;
       try {
-        await setDoc(doc(getAppletDb(), 'users', user.uid, 'quiz_attempts', attemptId), {
-          userId: user.uid,
-          chapterKey: sanitizeFirestoreId(attempt.chapterKey),
-          tier: attempt.tier,
-          score: Math.max(0, Math.min(attempt.total, Math.round(attempt.score))),
-          total: Math.max(1, Math.round(attempt.total)),
-          accuracyPercent: Math.max(0, Math.min(100, Math.round(attempt.accuracyPercent))),
-          status: 'completed',
-          createdAt: serverTimestamp(),
-        });
+        const { fsMod, clientMod } = await loadFirebaseModules();
+        await fsMod.setDoc(
+          fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'quiz_attempts', attemptId),
+          {
+            userId: user.uid,
+            chapterKey: sanitizeFirestoreId(attempt.chapterKey),
+            tier: attempt.tier,
+            score: Math.max(0, Math.min(attempt.total, Math.round(attempt.score))),
+            total: Math.max(1, Math.round(attempt.total)),
+            accuracyPercent: Math.max(0, Math.min(100, Math.round(attempt.accuracyPercent))),
+            status: 'completed',
+            createdAt: fsMod.serverTimestamp(),
+          },
+        );
       } catch (err) {
         try {
-          handleFirestoreError(err, OperationType.CREATE, path);
+          const { clientMod } = await loadFirebaseModules();
+          clientMod.handleFirestoreError(err, clientMod.OperationType.CREATE, path);
         } catch {
           // Offline record preserved
         }
       }
     },
-    [user],
+    [user, loadFirebaseModules],
   );
 
   const latestReading = progressList[0] ?? null;
@@ -611,7 +694,6 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       authReady,
       signingIn,
       authError,
-      defaultDbStatus,
       signInWithGoogle,
       signOutUser,
       progressList,
@@ -631,7 +713,6 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       authReady,
       signingIn,
       authError,
-      defaultDbStatus,
       signInWithGoogle,
       signOutUser,
       progressList,

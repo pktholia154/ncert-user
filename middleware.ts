@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { resolveRouteRegistryEntry } from '@/lib/data/firestore-reader';
 
 const CANONICAL_HOST = 'ncert-ed.com';
 const MIRROR_HOSTS = new Set([
@@ -32,11 +31,12 @@ export function middleware(request: NextRequest) {
   const effectiveHost = getEffectiveHost(request);
   const isRawOriginHost = effectiveHost.endsWith('.run.app');
 
-  // Skip static assets and API routes
+  // Skip static assets, OG image generator, and API routes
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/') ||
     pathname.startsWith('/.well-known/') ||
+    pathname === '/og' ||
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/sitemaps/') ||
     pathname === '/robots.txt' ||
@@ -46,32 +46,22 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 1. Intercept route_registry 301 redirects & 410 Gone tombstones
-  const registryMatch = resolveRouteRegistryEntry(pathname);
-  if (registryMatch) {
-    if (registryMatch.statusCode === 410) {
-      return new NextResponse(
-        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>410 Gone | NCERT+ Studio</title></head><body><main><h1>410 Gone</h1><p>This archived NCERT syllabus page has been permanently removed.</p><p><a href="/en">Return to NCERT+ Studio</a></p></main></body></html>',
-        {
-          status: 410,
-          headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'X-Robots-Tag': 'noindex',
-            'Cache-Control': 'public, max-age=0, s-maxage=3600',
-          },
-        },
-      );
-    }
+  // 1. Dynamically normalize legacy medium-less `/class-{n}...` URLs via single-hop 301
+  if (/^\/class-\d+(\/|$)/i.test(pathname)) {
+    const cleanLegacyPath = pathname.replace(/\/+$/, '').toLowerCase();
+    const parts = cleanLegacyPath.split('/').filter(Boolean);
+    // Legacy chapter root `/class-N/subject/chapter-slug` redirects to `/en/.../overview`
+    const targetPath =
+      parts.length === 3
+        ? `/en${cleanLegacyPath}/overview`
+        : `/en${cleanLegacyPath}`;
 
-    if (registryMatch.statusCode === 301 && registryMatch.toPath) {
-      if (MIRROR_HOSTS.has(effectiveHost)) {
-        const target = new URL(`https://${CANONICAL_HOST}${registryMatch.toPath}`);
-        return NextResponse.redirect(target, 301);
-      }
-      const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = registryMatch.toPath;
-      return NextResponse.redirect(targetUrl, 301);
+    if (MIRROR_HOSTS.has(effectiveHost)) {
+      return NextResponse.redirect(new URL(`https://${CANONICAL_HOST}${targetPath}`), 301);
     }
+    const targetUrl = request.nextUrl.clone();
+    targetUrl.pathname = targetPath;
+    return NextResponse.redirect(targetUrl, 301);
   }
 
   // 2. Single-hop 301 mirror-domain lock + URL normalization

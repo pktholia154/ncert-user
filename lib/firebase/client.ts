@@ -36,8 +36,8 @@ export interface FirestoreErrorInfo {
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAppletDb: Firestore | null = null;
-let cachedDefaultDb: Firestore | null = null;
 let cachedAuth: Auth | null = null;
+let cachedGoogleProvider: GoogleAuthProvider | null = null;
 let connectionTested = false;
 
 export function getFirebaseApp(): FirebaseApp {
@@ -48,8 +48,9 @@ export function getFirebaseApp(): FirebaseApp {
 }
 
 /**
- * Provisioned applet Firestore database for student profiles, reading progress,
- * quiz attempts, and bookmarks (enforces deployed firestore.rules).
+ * Provisioned applet Firestore database for authenticated student profiles,
+ * reading progress, quiz attempts, and bookmarks (enforces deployed firestore.rules).
+ * Public curriculum reads happen strictly server-side via REST — never from the client SDK.
  */
 export function getAppletDb(): Firestore {
   if (!cachedAppletDb) {
@@ -59,18 +60,6 @@ export function getAppletDb(): Firestore {
   return cachedAppletDb;
 }
 
-/**
- * Existing project `(default)` Firestore database on `ncert-plus`
- * containing `taxonomy`, `chapters`, `route_registry`, and `sitemap_manifest`.
- */
-export function getDefaultCurriculumDb(): Firestore {
-  if (!cachedDefaultDb) {
-    const app = getFirebaseApp();
-    cachedDefaultDb = getFirestore(app, '(default)');
-  }
-  return cachedDefaultDb;
-}
-
 export function getFirebaseAuth(): Auth {
   if (!cachedAuth) {
     cachedAuth = getAuth(getFirebaseApp());
@@ -78,16 +67,20 @@ export function getFirebaseAuth(): Auth {
   return cachedAuth;
 }
 
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+export function getGoogleProvider(): GoogleAuthProvider {
+  if (!cachedGoogleProvider) {
+    cachedGoogleProvider = new GoogleAuthProvider();
+    cachedGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+  }
+  return cachedGoogleProvider;
+}
 
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
 ): never {
-  const authInstance = typeof window !== 'undefined' ? getFirebaseAuth() : null;
-  const currentUser = authInstance?.currentUser;
+  const currentUser = cachedAuth?.currentUser ?? null;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {

@@ -16,24 +16,42 @@ import {
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
+import type { AppNavContext } from '@/lib/data/firestore-reader';
 import type { MediumId } from '@/lib/types/curriculum';
 
 interface AppShellProps {
   medium?: MediumId;
+  navContext?: AppNavContext;
   children: React.ReactNode;
 }
 
-export function AppShell({ medium = 'en', children }: AppShellProps) {
+export function AppShell({ medium = 'en', navContext, children }: AppShellProps) {
   const pathname = usePathname() || '/en';
   const { theme, toggleTheme, user, signingIn, signInWithGoogle, signOutUser } = useStudyApp();
   const isHi = medium === 'hi';
 
-  const navLinks = [
+  const navLinks: Array<{ href: string; label: string; exact?: boolean }> = [
     { href: `/${medium}`, label: isHi ? 'होम' : 'Home', exact: true },
-    { href: `/${medium}/class-6`, label: isHi ? 'कक्षा 6' : 'Class 6' },
-    { href: `/${medium}/class-6/science`, label: isHi ? 'विज्ञान' : 'Science' },
-    { href: `/${medium}/progress`, label: isHi ? 'अध्ययन हब' : 'Study Hub' },
   ];
+
+  if (navContext?.primaryClass) {
+    navLinks.push({
+      href: `/${medium}/${navContext.primaryClass.slug}`,
+      label: navContext.primaryClass.name,
+    });
+  }
+
+  if (navContext?.primaryBook) {
+    navLinks.push({
+      href: `/${medium}/${navContext.primaryBook.classSlug}/${navContext.primaryBook.slug}`,
+      label: navContext.primaryBook.label,
+    });
+  }
+
+  navLinks.push({
+    href: `/${medium}/progress`,
+    label: isHi ? 'अध्ययन हब' : 'Study Hub',
+  });
 
   const activeHref = navLinks
     .filter((item) =>
@@ -44,6 +62,12 @@ export function AppShell({ medium = 'en', children }: AppShellProps) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   const isActive = (href: string) => activeHref === href;
+
+  const footerLinks = navContext?.footerLinks ?? [{ href: '/en', label: 'English Medium' }];
+  const mobileClassHref = navContext?.primaryClass
+    ? `/${medium}/${navContext.primaryClass.slug}`
+    : `/${medium}`;
+  const mobileQuizHref = navContext?.featuredQuizHref ?? `/${medium}`;
 
   return (
     <div className="min-h-dvh flex flex-col bg-white text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -61,7 +85,7 @@ export function AppShell({ medium = 'en', children }: AppShellProps) {
             NCERT+ Studio
           </Link>
 
-          {/* Zone 2: 4 Clean Single-Line Nav Links */}
+          {/* Zone 2: Dynamic Live-Firestore Nav Links */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-6 text-sm font-medium"
@@ -155,18 +179,15 @@ export function AppShell({ medium = 'en', children }: AppShellProps) {
             </p>
           </div>
           <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-5">
-            <Link href="/en" className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              English Medium
-            </Link>
-            <Link href="/hi" className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              हिन्दी माध्यम
-            </Link>
-            <Link href="/en/class-6" className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              Class 6
-            </Link>
-            <Link href="/en/class-6/science" className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              Class 6 Science
-            </Link>
+            {footerLinks.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="hover:text-indigo-700 dark:hover:text-indigo-300"
+              >
+                {item.label}
+              </Link>
+            ))}
             <Link href="/sitemap.xml" className="hover:text-indigo-700 dark:hover:text-indigo-300">
               XML Sitemap
             </Link>
@@ -193,7 +214,7 @@ export function AppShell({ medium = 'en', children }: AppShellProps) {
             <span>{isHi ? 'होम' : 'Home'}</span>
           </Link>
           <Link
-            href={`/${medium}/class-6`}
+            href={mobileClassHref}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
               pathname.includes('/class-') && !pathname.endsWith('/quiz')
                 ? 'text-indigo-700 dark:text-indigo-300'
@@ -204,7 +225,7 @@ export function AppShell({ medium = 'en', children }: AppShellProps) {
             <span>{isHi ? 'कक्षाएँ' : 'Classes'}</span>
           </Link>
           <Link
-            href="/en/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body/quiz"
+            href={mobileQuizHref}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
               pathname.endsWith('/quiz')
                 ? 'text-indigo-700 dark:text-indigo-300'

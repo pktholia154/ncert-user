@@ -75,7 +75,11 @@ export function ContinueReadingCard({
               href: `${featuredBaseHref}/solutions`,
             },
             {
-              label: isHi ? 'MCQ क्विज़' : `${featuredChapter.quizCount || 40}+ MCQ Quizzes`,
+              label: isHi
+                ? 'MCQ क्विज़'
+                : featuredChapter.quizCount > 0
+                  ? `${featuredChapter.quizCount} MCQ Quizzes`
+                  : 'MCQ Quizzes',
               sub: 'Easy · Moderate · HOTS',
               href: `${featuredBaseHref}/quiz`,
             },

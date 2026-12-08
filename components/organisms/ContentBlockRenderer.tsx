@@ -61,12 +61,28 @@ function sanitizeSvgMarkup(raw: string): string {
  * mermaid flowcharts, scientific SVGs, glossaries, NCERT exercise solutions,
  * and CBSE 5-type important questions.
  */
+function isH2Block(block: ContentBlock): boolean {
+  return (
+    block.type === 'answerBox' ||
+    (block.type === 'heading' && block.level === 2) ||
+    block.type === 'glossaryList' ||
+    block.type === 'exerciseGroup' ||
+    block.type === 'importantMcqGroup' ||
+    block.type === 'importantSubjectiveGroup' ||
+    block.type === 'importantCaseGroup' ||
+    block.type === 'formulaGrid' ||
+    block.type === 'keyTakeaways'
+  );
+}
+
 export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRendererProps) {
   if (!blocks || blocks.length === 0) return null;
 
+  const firstH2Index = nested ? 0 : blocks.findIndex(isH2Block);
+
   return (
     <div className={nested ? 'space-y-4' : 'space-y-7'}>
-      {blocks.map((block) => {
+      {blocks.map((block, blockIdx) => {
         switch (block.type) {
           case 'answerBox':
             return (
@@ -91,16 +107,32 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               </section>
             );
 
-          case 'heading':
-            return block.level === 2 ? (
-              <h2
-                key={block.id}
-                id={block.id}
-                className="scroll-mt-28 font-display text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white pt-3 border-t border-slate-100 first:border-t-0 first:pt-0 dark:border-slate-800/80"
-              >
-                {block.text}
-              </h2>
-            ) : (
+          case 'heading': {
+            if (nested) {
+              return (
+                <p
+                  key={block.id}
+                  id={block.id}
+                  className="scroll-mt-28 font-display text-base font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {block.text}
+                </p>
+              );
+            }
+            const hasPrecedingH2 = firstH2Index !== -1 && firstH2Index < blockIdx;
+            const renderAsH2 = block.level === 2 || !hasPrecedingH2;
+            if (renderAsH2) {
+              return (
+                <h2
+                  key={block.id}
+                  id={block.id}
+                  className="scroll-mt-28 font-display text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white pt-3 border-t border-slate-100 first:border-t-0 first:pt-0 dark:border-slate-800/80"
+                >
+                  {block.text}
+                </h2>
+              );
+            }
+            return (
               <h3
                 key={block.id}
                 id={block.id}
@@ -109,6 +141,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 {block.text}
               </h3>
             );
+          }
 
           case 'paragraph':
             return (
@@ -181,9 +214,9 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
               >
                 {block.title && (
-                  <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                  <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                     {block.title}
-                  </h3>
+                  </p>
                 )}
                 <div
                   className="mt-3 overflow-x-auto rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700 dark:bg-slate-100 flex justify-center [&_svg]:max-w-full [&_svg]:h-auto"
@@ -517,9 +550,9 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
             return (
               <section key={block.id} id={block.id} className="scroll-mt-28 space-y-2.5">
                 {block.title && (
-                  <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                  <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                     {block.title}
-                  </h3>
+                  </p>
                 )}
                 <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                   <table className="w-full text-left text-xs sm:text-sm border-collapse">
@@ -682,9 +715,9 @@ function DataChartBlock({ block }: { block: Extract<ContentBlock, { type: 'chart
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+        <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
           {block.title}
-        </h3>
+        </p>
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
           {block.series.map((s, idx) => (
             <span key={s.key} className="inline-flex items-center gap-1.5">
@@ -863,9 +896,9 @@ function ProcessFlowBlock({ block }: { block: Extract<ContentBlock, { type: 'flo
       id={block.id}
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
-      <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+      <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
         {block.title}
-      </h3>
+      </p>
       <ol className="mt-4 space-y-2.5">
         {block.steps.map((step, idx) => (
           <li key={idx} className="relative">
@@ -999,9 +1032,9 @@ function MermaidDiagramBlock({ block }: { block: Extract<ContentBlock, { type: '
       id={block.id}
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
-      <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+      <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
         {block.title}
-      </h3>
+      </p>
 
       {layers.length > 0 ? (
         <div className="mt-4 space-y-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">

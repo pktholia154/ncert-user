@@ -1,5 +1,4 @@
 import firebaseConfig from '@/firebase-applet-config.json';
-import { getSiteBaseUrl } from '@/lib/seo/structured-data';
 import type {
   BookDTO,
   ChapterFullDTO,
@@ -19,7 +18,6 @@ import type {
   QuizTierId,
   RouteRegistryEntry,
   SearchHit,
-  SitemapUrlEntry,
   TaxonomyDTO,
 } from '@/lib/types/curriculum';
 
@@ -685,7 +683,7 @@ export async function getTaxonomyByMedium(medium: MediumId): Promise<TaxonomyDTO
         subjectName,
         subjectCategory: subjectName,
         ncertCode: `NCERT · ${bookCode.toUpperCase()}`,
-        description: `Official NCERT ${classLabel} ${subjectName} (${bookTitle}) syllabus with chapter overviews, revision notes, NCERT textbook solutions, important CBSE questions, and tiered MCQ quizzes.`,
+        description: `Official NCERT ${classLabel} ${subjectName} (${bookTitle}) syllabus with chapter overviews, revision notes, NCERT solutions, important questions, and MCQs.`,
         chapterCount: chapters.length,
         quizCount: totalBookQuizzes,
         emblem: inferSubjectEmblem(subjectSlug, gradeNumber, docIdx + bIdx),
@@ -708,7 +706,7 @@ export async function getTaxonomyByMedium(medium: MediumId): Promise<TaxonomyDTO
         gradeNumber: bucket.gradeNumber,
         name: bucket.classLabel,
         tagline: `CBSE & NCERT ${bucket.classLabel} Curriculum`,
-        overview: `Structured NCERT ${bucket.classLabel} study library covering ${subjects.join(', ')} with chapter overviews, revision notes, textbook exercise solutions, exam-ready important questions, and interactive MCQ quizzes.`,
+        overview: `Structured NCERT ${bucket.classLabel} study library for ${subjects.join(', ')} with chapter overviews, revision notes, textbook solutions, and MCQ quizzes.`,
         bookCount: books.length,
         chapterCount,
         quizCount,
@@ -800,17 +798,9 @@ export async function getChapterFull(
 
   if (!chapterDoc) return null;
 
-  // 1. Overview module blocks (from main chapter doc)
+  // 1. Overview module blocks (from main chapter doc; quickSummary renders once in the Overview header)
   const overviewBlocks: ContentBlock[] = [];
   const quickSummary = cleanText(chapterDoc.quickSummaryPlain, summary.shortDescription);
-  if (quickSummary) {
-    overviewBlocks.push({
-      id: 'chapter-quick-summary',
-      type: 'answerBox',
-      heading: 'Chapter Snapshot',
-      summary: quickSummary,
-    });
-  }
   overviewBlocks.push(...normalizeFirestoreBlocks(chapterDoc.contentBlocks, 'ov'));
   if (typeof chapterDoc.examWeightageHint === 'string' && chapterDoc.examWeightageHint.trim()) {
     overviewBlocks.push({
@@ -1250,25 +1240,75 @@ export function searchCurriculum(hits: SearchHit[], rawQuery: string, limit = 8)
   return scored.slice(0, limit).map((e) => e.hit);
 }
 
-const DEFAULT_ROUTE_REGISTRY: RouteRegistryEntry[] = [
-  { fromPath: '/class-6/science', toPath: '/en/class-6/science', statusCode: 301 },
-  {
-    fromPath: '/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body',
-    toPath: '/en/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body/overview',
-    statusCode: 301,
-  },
-  { fromPath: '/en/archived-2019-syllabus', statusCode: 410 },
-];
-
 /**
- * Resolves `route_registry` redirects (301) and tombstones (410).
+ * Matches a pathname against an explicit list of live `route_registry` records (no hardcoded demo entries).
  */
 export function resolveRouteRegistryEntry(
   pathname: string,
-  registry: RouteRegistryEntry[] = DEFAULT_ROUTE_REGISTRY,
+  registry: RouteRegistryEntry[] = [],
 ): RouteRegistryEntry | null {
+  if (registry.length === 0) return null;
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : pathname;
   return registry.find((entry) => entry.fromPath.toLowerCase() === normalized) ?? null;
+}
+
+export interface AppNavContext {
+  primaryClass: { slug: string; name: string } | null;
+  primaryBook: { classSlug: string; slug: string; label: string } | null;
+  featuredQuizHref: string | null;
+  footerLinks: Array<{ href: string; label: string }>;
+  hasHindiContent: boolean;
+}
+
+/**
+ * Derives header, mobile bar, and footer links strictly from live Firestore taxonomy
+ * so zero hardcoded slugs or broken 404 links ever appear in navigation chrome.
+ */
+export async function buildAppNavContext(
+  taxonomy: TaxonomyDTO,
+): Promise<AppNavContext> {
+  const medium = taxonomy.medium;
+  const firstClass = taxonomy.classes[0] ?? null;
+  const firstBook = firstClass?.books[0] ?? null;
+  const firstChapter = firstBook?.chapters[0] ?? null;
+
+  const hiTax =
+    medium === 'hi' ? taxonomy : await getTaxonomyByMedium('hi');
+  const hasHindiContent = hiTax.classes.length > 0;
+
+  const footerLinks: Array<{ href: string; label: string }> = [
+    { href: '/en', label: 'English Medium' },
+  ];
+  if (hasHindiContent) {
+    footerLinks.push({ href: '/hi', label: 'हिन्दी माध्यम' });
+  }
+  for (const cls of taxonomy.classes.slice(0, 3)) {
+    footerLinks.push({ href: `/${medium}/${cls.slug}`, label: cls.name });
+  }
+  if (firstClass && firstBook) {
+    footerLinks.push({
+      href: `/${medium}/${firstClass.slug}/${firstBook.slug}`,
+      label: `${firstClass.name} ${firstBook.subjectName}`,
+    });
+  }
+
+  return {
+    primaryClass: firstClass ? { slug: firstClass.slug, name: firstClass.name } : null,
+    primaryBook:
+      firstClass && firstBook
+        ? {
+            classSlug: firstClass.slug,
+            slug: firstBook.slug,
+            label: firstBook.subjectName,
+          }
+        : null,
+    featuredQuizHref:
+      firstClass && firstBook && firstChapter
+        ? `/${medium}/${firstClass.slug}/${firstBook.slug}/${firstChapter.chapterSlug}/quiz`
+        : null,
+    footerLinks,
+    hasHindiContent,
+  };
 }
 
 /**
@@ -1300,51 +1340,212 @@ export async function lookupLiveRouteRegistryDoc(
   return null;
 }
 
+export type HreflangRouteTarget =
+  | { type: 'home' }
+  | { type: 'class'; classSlug: string }
+  | { type: 'book'; classSlug: string; subjectSlug: string }
+  | { type: 'chapter'; classSlug: string; subjectSlug: string; chapterSlug: string };
+
+function taxonomyHasRoute(taxonomy: TaxonomyDTO, target: HreflangRouteTarget): boolean {
+  if (taxonomy.classes.length === 0) return false;
+  if (target.type === 'home') return true;
+
+  const cls = taxonomy.classes.find((c) => c.slug === target.classSlug);
+  if (!cls || cls.books.length === 0) return false;
+  if (target.type === 'class') return true;
+
+  const book = cls.books.find(
+    (b) => b.slug === target.subjectSlug || b.bookCode === target.subjectSlug,
+  );
+  if (!book || book.chapters.length === 0) return false;
+  if (target.type === 'book') return true;
+
+  return book.chapters.some((ch) => ch.chapterSlug === target.chapterSlug);
+}
+
 /**
- * Generates XML sitemap entries directly from live `(default)` taxonomy & published chapters.
+ * Confirms which mediums (`en` / `hi`) have a published, indexable (HTTP 200) counterpart
+ * for a given route so `hreflang` links are strictly reciprocal and never point to 404/noindex URLs.
  */
-export async function getSitemapShardEntries(shard: string): Promise<SitemapUrlEntry[]> {
-  const baseUrl = getSiteBaseUrl();
-  const medium: MediumId = shard === 'hi' ? 'hi' : 'en';
-  const taxonomy = await getTaxonomyByMedium(medium);
-  const entries: SitemapUrlEntry[] = [];
+export async function getAvailableMediumsForRoute(
+  target: HreflangRouteTarget,
+  knownTaxonomy?: TaxonomyDTO,
+): Promise<MediumId[]> {
+  const enPromise =
+    knownTaxonomy?.medium === 'en' ? Promise.resolve(knownTaxonomy) : getTaxonomyByMedium('en');
+  const hiPromise =
+    knownTaxonomy?.medium === 'hi' ? Promise.resolve(knownTaxonomy) : getTaxonomyByMedium('hi');
 
-  if (taxonomy.classes.length === 0) {
-    return entries;
-  }
+  const [enTax, hiTax] = await Promise.all([enPromise, hiPromise]);
+  const available: MediumId[] = [];
+  if (taxonomyHasRoute(enTax, target)) available.push('en');
+  if (taxonomyHasRoute(hiTax, target)) available.push('hi');
+  return available;
+}
 
-  entries.push({
-    loc: `${baseUrl}/${medium}`,
-    lastmod: taxonomy.updatedAt,
-    alternates: [
-      { hreflang: 'en', href: `${baseUrl}/en` },
-      { hreflang: 'hi', href: `${baseUrl}/hi` },
-      { hreflang: 'x-default', href: `${baseUrl}/en` },
-    ],
+/**
+ * Lightweight, quota-efficient taxonomy loader dedicated to XML sitemap generation.
+ * Uses a single bounded Firestore query per medium (`taxonomy` collection only — zero N+1
+ * `chapters` or `mcq-quiz` subcollection reads) so scaling to 10,000+ URLs stays fast and cheap.
+ */
+export async function getSitemapTaxonomyByMedium(medium: MediumId): Promise<TaxonomyDTO> {
+  const isHi = medium === 'hi';
+  const taxonomyDocs = await runDefaultQuery('taxonomy', 'medium', medium, 500);
+
+  const classesMap = new Map<
+    string,
+    {
+      classSlug: string;
+      classLabel: string;
+      gradeNumber: number;
+      books: BookDTO[];
+      updatedAt: string;
+    }
+  >();
+
+  let latestUpdatedAt = '';
+
+  taxonomyDocs.forEach((taxDoc, docIdx) => {
+    const classSlug = String(taxDoc.classSlug ?? '').toLowerCase();
+    if (!classSlug) return;
+    const gradeMatch = classSlug.match(/\d+/);
+    const gradeNumber = gradeMatch ? Number(gradeMatch[0]) : 6;
+    const classLabel = cleanText(taxDoc.classLabel, `Class ${gradeNumber}`);
+    const subjectSlug = String(taxDoc.subjectSlug ?? 'subject').toLowerCase();
+    const subjectName = cleanText(taxDoc.subjectGeneric, subjectSlug);
+    const docUpdatedAt =
+      typeof taxDoc.updatedAt === 'string'
+        ? taxDoc.updatedAt
+        : typeof taxDoc._updateTime === 'string'
+          ? taxDoc._updateTime
+          : '2026-01-01T00:00:00.000Z';
+
+    if (!latestUpdatedAt || docUpdatedAt > latestUpdatedAt) {
+      latestUpdatedAt = docUpdatedAt;
+    }
+
+    if (!classesMap.has(classSlug)) {
+      classesMap.set(classSlug, {
+        classSlug,
+        classLabel,
+        gradeNumber,
+        books: [],
+        updatedAt: docUpdatedAt,
+      });
+    }
+    const classBucket = classesMap.get(classSlug)!;
+    if (docUpdatedAt > classBucket.updatedAt) classBucket.updatedAt = docUpdatedAt;
+
+    const booksObj = (taxDoc.books && typeof taxDoc.books === 'object'
+      ? taxDoc.books
+      : {}) as Record<string, unknown>;
+
+    const bookEntries = Object.entries(booksObj);
+    bookEntries.forEach(([bookKey, bookRaw], bIdx) => {
+      if (!bookRaw || typeof bookRaw !== 'object') return;
+      const b = bookRaw as Record<string, unknown>;
+      const bookCode = String(b.bookCode ?? bookKey).toLowerCase();
+      const bookTitle = cleanText(b.bookTitle, subjectName);
+      const chaptersObj = (b.chapters && typeof b.chapters === 'object'
+        ? b.chapters
+        : {}) as Record<string, unknown>;
+
+      const bookRouteSlug = bookEntries.length === 1 ? subjectSlug : `${subjectSlug}-${bookCode}`;
+
+      const chapters: ChapterSummaryDTO[] = Object.entries(chaptersObj)
+        .filter(([, chRaw]) => Boolean(chRaw && typeof chRaw === 'object'))
+        .map(([chKey, chRaw]) => {
+          const ch = chRaw as Record<string, unknown>;
+          const chapterId = String(ch.chapterId ?? chKey);
+          const chapterNumber = Number(ch.chapterNumber ?? 1);
+          const chapterSlug = String(ch.slug ?? `chapter-${chapterNumber}`).toLowerCase();
+          const title = cleanText(ch.title, `Chapter ${chapterNumber}`);
+          const availableModules = Array.isArray(ch.availableModules)
+            ? ch.availableModules.map(String)
+            : undefined;
+          const chUpdatedAt =
+            typeof ch.updatedAt === 'string' ? ch.updatedAt : docUpdatedAt;
+
+          return {
+            id: chapterId,
+            chapterKey: chapterId,
+            number: chapterNumber,
+            chapterSlug,
+            title,
+            shortDescription: '',
+            estimatedMinutes: 15,
+            quizCount: 0,
+            availableTiers: ['foundation', 'board', 'competitive'] as QuizTierId[],
+            availableModules,
+            medium,
+            classSlug,
+            className: classLabel,
+            subjectSlug: bookRouteSlug,
+            subjectName,
+            bookTitle,
+            bookCode,
+            updatedAt: chUpdatedAt,
+          };
+        })
+        .sort((a, b) => a.number - b.number);
+
+      if (chapters.length === 0) return;
+
+      classBucket.books.push({
+        id: `${medium}_${classSlug}_${bookCode}`,
+        slug: bookRouteSlug,
+        bookCode,
+        title: `${bookTitle} — ${subjectName}`,
+        subjectName,
+        subjectCategory: subjectName,
+        ncertCode: `NCERT · ${bookCode.toUpperCase()}`,
+        description: '',
+        chapterCount: chapters.length,
+        quizCount: 0,
+        emblem: inferSubjectEmblem(subjectSlug, gradeNumber, docIdx + bIdx),
+        updatedAt: docUpdatedAt,
+        chapters,
+      });
+    });
   });
 
-  for (const cls of taxonomy.classes) {
-    entries.push({
-      loc: `${baseUrl}/${medium}/${cls.slug}`,
-      lastmod: cls.updatedAt,
-    });
-    for (const book of cls.books) {
-      entries.push({
-        loc: `${baseUrl}/${medium}/${cls.slug}/${book.slug}`,
-        lastmod: book.updatedAt,
-      });
-      for (const ch of book.chapters) {
-        for (const mod of VALID_MODULE_SLUGS) {
-          entries.push({
-            loc: `${baseUrl}/${medium}/${cls.slug}/${book.slug}/${ch.chapterSlug}/${mod}`,
-            lastmod: ch.updatedAt,
-          });
-        }
-      }
-    }
-  }
+  const classes: ClassDTO[] = Array.from(classesMap.values())
+    .sort((a, b) => a.gradeNumber - b.gradeNumber)
+    .map((bucket) => ({
+      id: `${medium}_${bucket.classSlug}`,
+      slug: bucket.classSlug,
+      gradeNumber: bucket.gradeNumber,
+      name: bucket.classLabel,
+      tagline: '',
+      overview: '',
+      bookCount: bucket.books.length,
+      chapterCount: bucket.books.reduce((s, b) => s + b.chapterCount, 0),
+      quizCount: 0,
+      emblem: {
+        code: String(bucket.gradeNumber).padStart(2, '0'),
+        palette: PALETTES[bucket.gradeNumber % PALETTES.length],
+        motif: 'book',
+      },
+      subjects: Array.from(new Set(bucket.books.map((b) => b.subjectName))),
+      updatedAt: bucket.updatedAt,
+      books: bucket.books,
+    }));
 
-  return entries;
+  return {
+    medium,
+    label: isHi ? 'Hindi Medium' : 'English Medium',
+    nativeLabel: isHi ? 'हिन्दी माध्यम' : 'English Medium',
+    locale: isHi ? 'hi-IN' : 'en-IN',
+    source: 'firestore-default',
+    updatedAt: latestUpdatedAt || '2026-01-01T00:00:00.000Z',
+    stats: {
+      classes: classes.length,
+      books: classes.reduce((s, c) => s + c.bookCount, 0),
+      chapters: classes.reduce((s, c) => s + c.chapterCount, 0),
+      quizzes: 0,
+    },
+    classes,
+  };
 }
 
 /**

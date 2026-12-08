@@ -1,16 +1,25 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { AppShell } from '@/components/organisms/AppShell';
 import { ClassBookFilterList } from '@/components/organisms/ClassBookFilterList';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
 import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
-import { getClassDetails, isValidMedium } from '@/lib/data/firestore-reader';
+import {
+  buildAppNavContext,
+  getAvailableMediumsForRoute,
+  getClassDetails,
+  isValidMedium,
+  lookupLiveRouteRegistryDoc,
+} from '@/lib/data/firestore-reader';
 import {
   buildClassJsonLd,
+  buildOgImageUrl,
   getCanonicalUrl,
   getHreflangAlternates,
+  sanitizeMetaDescription,
+  sanitizeMetaTitle,
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
@@ -32,22 +41,55 @@ export async function generateMetadata({
   }
 
   const { taxonomy, classItem } = data;
-  const title = `NCERT ${classItem.name} Books, Notes & Solutions (${taxonomy.label})`;
-  const description = `${classItem.overview.slice(0, 152)}`;
+  const availableMediums = await getAvailableMediumsForRoute(
+    { type: 'class', classSlug },
+    taxonomy,
+  );
+  const fallbackTitle = `NCERT ${classItem.name} Books, Notes & Solutions`;
+  const title = sanitizeMetaTitle(
+    `NCERT ${classItem.name} Books, Notes & Solutions (${taxonomy.label})`,
+    fallbackTitle,
+    { className: classItem.name },
+  );
+  const description = sanitizeMetaDescription(
+    classItem.overview,
+    `Explore NCERT ${classItem.name} textbooks, chapter notes, textbook solutions, and MCQ practice quizzes.`,
+  );
+  const canonicalUrl = getCanonicalUrl(`/${medium}/${classSlug}`);
+  const fullTitle = `${title} | ${SITE_NAME}`;
+  const ogImageUrl = buildOgImageUrl({
+    title,
+    subtitle: description,
+    badge: `${classItem.name} · ${taxonomy.label}`,
+  });
 
   return {
     title,
     description,
     alternates: {
-      canonical: getCanonicalUrl(`/${medium}/${classSlug}`),
-      languages: getHreflangAlternates(`/${classSlug}`),
+      canonical: canonicalUrl,
+      languages: getHreflangAlternates(`/${classSlug}`, availableMediums),
     },
     openGraph: {
-      title: `${title} | ${SITE_NAME}`,
+      title: fullTitle,
       description,
-      url: getCanonicalUrl(`/${medium}/${classSlug}`),
+      url: canonicalUrl,
       locale: taxonomy.locale,
       type: 'website',
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: fullTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
@@ -64,10 +106,15 @@ export default async function ClassDetailsPage({
 
   const data = await getClassDetails(medium, classSlug);
   if (!data) {
+    const regEntry = await lookupLiveRouteRegistryDoc(`/${medium}/${classSlug}`);
+    if (regEntry?.statusCode === 301 && regEntry.toPath) {
+      permanentRedirect(regEntry.toPath);
+    }
     notFound();
   }
 
   const { taxonomy, classItem } = data;
+  const navContext = await buildAppNavContext(taxonomy);
   const isHi = medium === 'hi';
 
   const breadcrumbs = [
@@ -78,7 +125,7 @@ export default async function ClassDetailsPage({
   const jsonLd = buildClassJsonLd(medium, taxonomy.locale, classItem, breadcrumbs);
 
   return (
-    <AppShell medium={medium}>
+    <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="class-jsonld" data={jsonLd} />
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 sm:pt-9 pb-12">
@@ -97,7 +144,7 @@ export default async function ClassDetailsPage({
                 <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">
                   {taxonomy.nativeLabel} · {classItem.tagline}
                 </p>
-                <h1 className="mt-1 fluid-h1 font-bold text-slate-900 dark:text-white">
+                <h1 className="mt-1 text-[24px] leading-[28px] tracking-[-0.025em] font-bold text-slate-900 dark:text-white">
                   {isHi
                     ? `NCERT ${classItem.name} पाठ्यक्रम एवं पाठ्यपुस्तकें`
                     : `NCERT ${classItem.name} Complete Syllabus & Textbooks`}

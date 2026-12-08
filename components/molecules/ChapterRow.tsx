@@ -19,14 +19,14 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
             {String(chapter.number).padStart(2, '0')}
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
               <Link
                 href={`${baseHref}/overview`}
                 className="hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
               >
                 {chapter.title}
               </Link>
-            </h2>
+            </h3>
             <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300 max-w-3xl">
               {chapter.shortDescription}
             </p>
@@ -77,39 +77,13 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
           <span>{isHi ? 'महत्वपूर्ण प्रश्न' : 'Important Qs'}</span>
         </Link>
 
-        <div className="inline-flex flex-wrap items-center gap-1.5 sm:ml-auto">
-          <Link
-            href={`${baseHref}/quiz`}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-slate-950 whitespace-nowrap shrink-0"
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isHi ? 'MCQ क्विज़' : 'MCQ Quizzes'}</span>
-          </Link>
-
-          <div
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-800/70"
-            aria-label={`Direct quiz tiers for ${chapter.title}`}
-          >
-            <Link
-              href={`${baseHref}/quiz?tier=foundation`}
-              className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-white hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-indigo-300 transition-colors whitespace-nowrap"
-            >
-              Foundation
-            </Link>
-            <Link
-              href={`${baseHref}/quiz?tier=board`}
-              className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-white hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-indigo-300 transition-colors whitespace-nowrap"
-            >
-              Board
-            </Link>
-            <Link
-              href={`${baseHref}/quiz?tier=competitive`}
-              className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-white hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-indigo-300 transition-colors whitespace-nowrap"
-            >
-              Competitive
-            </Link>
-          </div>
-        </div>
+        <Link
+          href={`${baseHref}/quiz`}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-slate-950 whitespace-nowrap shrink-0 sm:ml-auto"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{isHi ? 'MCQ क्विज़' : 'MCQ Quizzes'}</span>
+        </Link>
       </div>
     </article>
   );

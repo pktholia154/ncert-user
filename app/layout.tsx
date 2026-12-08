@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { StudyAppProvider } from '@/components/providers/StudyAppProvider';
-import { getSiteBaseUrl, SITE_NAME } from '@/lib/seo/structured-data';
+import { buildOgImageUrl, getSiteBaseUrl, SITE_NAME } from '@/lib/seo/structured-data';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -35,29 +35,44 @@ export const viewport: Viewport = {
   ],
 };
 
+const DEFAULT_OG_TITLE = `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes`;
+const DEFAULT_OG_DESCRIPTION =
+  'Study official NCERT textbooks with structured revision notes, KaTeX formulas, step-by-step NCERT solutions, and tiered MCQ quizzes.';
+const DEFAULT_OG_IMAGE = buildOgImageUrl({
+  title: DEFAULT_OG_TITLE,
+  subtitle: DEFAULT_OG_DESCRIPTION,
+  badge: 'NCERT+ Curriculum Library',
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteBaseUrl()),
   icons: {
     icon: '/favicon.svg',
   },
   title: {
-    default: `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes (Classes 6–12)`,
+    default: DEFAULT_OG_TITLE,
     template: `%s | ${SITE_NAME}`,
   },
-  description:
-    'SEO-first academic SaaS platform for NCERT Classes 6–12 featuring server-rendered revision notes, KaTeX formulas, interactive plots, NCERT solutions, and tiered MCQ quizzes.',
+  description: DEFAULT_OG_DESCRIPTION,
   openGraph: {
     siteName: SITE_NAME,
     type: 'website',
-    title: `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes`,
-    description:
-      'Explore structured NCERT Classes 6–12 syllabus notes, step-by-step solutions, diagrams, and Foundation/Board/Competitive MCQ quizzes.',
+    title: DEFAULT_OG_TITLE,
+    description: DEFAULT_OG_DESCRIPTION,
+    images: [
+      {
+        url: DEFAULT_OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: DEFAULT_OG_TITLE,
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes`,
-    description:
-      'Structured NCERT Classes 6–12 study modules with KaTeX math, interactive plots, and tiered practice quizzes.',
+    title: DEFAULT_OG_TITLE,
+    description: DEFAULT_OG_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
   },
   robots: {
     index: true,
@@ -76,6 +91,7 @@ const SPECULATION_RULES = JSON.stringify({
           { href_matches: '/*' },
           { not: { href_matches: '/api/*' } },
           { not: { href_matches: '/*/progress' } },
+          { not: { href_matches: '/*?*' } },
           { not: { selector_matches: '[rel~=nofollow]' } },
         ],
       },
@@ -90,6 +106,7 @@ const SPECULATION_RULES = JSON.stringify({
           { href_matches: '/en/*' },
           { not: { href_matches: '/api/*' } },
           { not: { href_matches: '/*/progress' } },
+          { not: { href_matches: '/*?*' } },
           { not: { selector_matches: '[rel~=nofollow]' } },
         ],
       },

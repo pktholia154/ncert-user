@@ -9,14 +9,19 @@ import { ClassCard } from '@/components/molecules/ClassCard';
 import { ContinueReadingCard } from '@/components/molecules/ContinueReadingCard';
 import { HomeSearchToolbar } from '@/components/molecules/HomeSearchToolbar';
 import {
+  buildAppNavContext,
   buildSearchIndex,
+  getAvailableMediumsForRoute,
   getTaxonomyByMedium,
   isValidMedium,
 } from '@/lib/data/firestore-reader';
 import {
   buildHomeJsonLd,
+  buildOgImageUrl,
   getCanonicalUrl,
   getHreflangAlternates,
+  sanitizeMetaDescription,
+  sanitizeMetaTitle,
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
@@ -38,29 +43,60 @@ export async function generateMetadata({
 
   const taxonomy = await getTaxonomyByMedium(medium);
   const isEmpty = taxonomy.classes.length === 0;
-  const title =
+  const availableMediums = isEmpty
+    ? []
+    : await getAvailableMediumsForRoute({ type: 'home' }, taxonomy);
+
+  const rawTitle =
     medium === 'hi'
       ? `NCERT नोट्स, हल और MCQ क्विज़ (${taxonomy.nativeLabel})`
       : `NCERT Notes, Textbook Solutions & MCQ Quizzes (${taxonomy.label})`;
-  const description =
+  const title = sanitizeMetaTitle(rawTitle, `NCERT Curriculum Hub (${taxonomy.label})`);
+
+  const rawDescription =
     medium === 'hi'
       ? `${taxonomy.stats.classes} कक्षाएँ, ${taxonomy.stats.chapters} अध्याय और ${taxonomy.stats.quizzes} अभ्यास MCQ प्रश्न—NCERT हिन्दी माध्यम अध्ययन हब।`
       : `Study ${taxonomy.stats.classes} NCERT ${taxonomy.stats.classes === 1 ? 'class' : 'classes'}, ${taxonomy.stats.books} ${taxonomy.stats.books === 1 ? 'textbook' : 'textbooks'}, ${taxonomy.stats.chapters} published ${taxonomy.stats.chapters === 1 ? 'chapter' : 'chapters'}, and ${taxonomy.stats.quizzes} tiered MCQ quizzes in ${taxonomy.label}.`;
+  const description = sanitizeMetaDescription(rawDescription, rawDescription);
+
+  const canonicalUrl = getCanonicalUrl(`/${medium}`);
+  const fullTitle = `${title} | ${SITE_NAME}`;
+  const ogImageUrl = buildOgImageUrl({
+    title,
+    subtitle: description,
+    badge: `NCERT+ · ${taxonomy.label}`,
+  });
 
   return {
     title,
     description,
     robots: isEmpty ? { index: false, follow: true } : { index: true, follow: true },
     alternates: {
-      canonical: getCanonicalUrl(`/${medium}`),
-      languages: getHreflangAlternates(''),
+      canonical: canonicalUrl,
+      ...(availableMediums.length > 0
+        ? { languages: getHreflangAlternates('', availableMediums) }
+        : {}),
     },
     openGraph: {
-      title: `${title} | ${SITE_NAME}`,
+      title: fullTitle,
       description,
-      url: getCanonicalUrl(`/${medium}`),
+      url: canonicalUrl,
       locale: taxonomy.locale,
       type: 'website',
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: fullTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
@@ -76,6 +112,7 @@ export default async function MediumHomePage({
   }
 
   const taxonomy = await getTaxonomyByMedium(medium);
+  const navContext = await buildAppNavContext(taxonomy);
   const searchIndex = buildSearchIndex(taxonomy);
   const isHi = medium === 'hi';
   const featuredChapter = taxonomy.classes[0]?.books[0]?.chapters[0] ?? null;
@@ -84,7 +121,7 @@ export default async function MediumHomePage({
   const jsonLd = buildHomeJsonLd(taxonomy, breadcrumbs);
 
   return (
-    <AppShell medium={medium}>
+    <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="home-jsonld" data={jsonLd} />
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 sm:pt-10 pb-12">
@@ -108,7 +145,11 @@ export default async function MediumHomePage({
           </p>
 
           <div className="mt-6">
-            <HomeSearchToolbar medium={medium} searchIndex={searchIndex} />
+            <HomeSearchToolbar
+              medium={medium}
+              searchIndex={searchIndex}
+              hasHindiContent={navContext.hasHindiContent}
+            />
           </div>
         </section>
 

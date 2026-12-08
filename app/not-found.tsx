@@ -30,13 +30,7 @@ export default function NotFoundPage() {
             href="/en"
             className="inline-flex min-h-[44px] items-center rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400"
           >
-            Browse English Medium
-          </Link>
-          <Link
-            href="/hi"
-            className="inline-flex min-h-[44px] items-center rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
-            हिन्दी माध्यम देखें
+            Browse NCERT Curriculum
           </Link>
         </div>
       </div>

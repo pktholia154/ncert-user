@@ -5,18 +5,25 @@ import type { ReviewerInfo } from '@/lib/types/curriculum';
 
 interface ReviewerBadgeProps {
   reviewer: ReviewerInfo;
+  moduleLabel?: string;
 }
 
-export function ReviewerBadge({ reviewer }: ReviewerBadgeProps) {
+export function ReviewerBadge({ reviewer, moduleLabel }: ReviewerBadgeProps) {
   const formattedDate = new Intl.DateTimeFormat('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   }).format(new Date(reviewer.verifiedDate));
 
+  const reviewNoteText =
+    moduleLabel && reviewer.reviewNote.startsWith('Verified ')
+      ? `${moduleLabel} ${reviewer.reviewNote.charAt(0).toLowerCase()}${reviewer.reviewNote.slice(1)}`
+      : reviewer.reviewNote;
+
   return (
     <aside
       aria-label="Academic Content Verification"
+      data-nosnippet="true"
       className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-900/60"
     >
       <div className="flex items-start gap-3.5">
@@ -47,7 +54,7 @@ export function ReviewerBadge({ reviewer }: ReviewerBadgeProps) {
             {reviewer.credentials} · {reviewer.institution}
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {reviewer.reviewNote}
+            {reviewNoteText}
           </p>
         </div>
       </div>

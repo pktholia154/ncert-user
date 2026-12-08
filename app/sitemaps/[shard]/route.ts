@@ -1,16 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSitemapShardEntries } from '@/lib/data/firestore-reader';
+import { getSitemapTaxonomyByMedium } from '@/lib/data/firestore-reader';
+import { buildSitemapShards, renderSitemapUrlsetXml } from '@/lib/seo/sitemap';
+import { getSiteBaseUrl } from '@/lib/seo/structured-data';
 
 export const revalidate = 3600;
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+const VALID_SHARD_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export async function GET(
   _req: Request,
@@ -19,42 +14,51 @@ export async function GET(
   const { shard } = await context.params;
   const cleanShard = shard.replace(/\.xml$/i, '').toLowerCase();
 
-  if (cleanShard !== 'en' && cleanShard !== 'hi') {
+  // Redirect legacy flat medium shards (`/sitemaps/en.xml`, `/sitemaps/hi.xml`)
+  // to the semantic sharded root index so GSC transitions seamlessly without duplicates.
+  if (cleanShard === 'en' || cleanShard === 'hi') {
+    return NextResponse.redirect(`${getSiteBaseUrl()}/sitemap.xml`, 301);
+  }
+
+  if (!VALID_SHARD_PATTERN.test(cleanShard)) {
     return new NextResponse('Sitemap shard not found', {
       status: 404,
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
-        'X-Robots-Tag': 'noindex',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'public, max-age=0, s-maxage=60',
       },
     });
   }
 
-  const entries = await getSitemapShardEntries(cleanShard);
+  const [enTax, hiTax] = await Promise.all([
+    getSitemapTaxonomyByMedium('en'),
+    getSitemapTaxonomyByMedium('hi'),
+  ]);
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${entries
-  .slice(0, 5000)
-  .map((entry) => {
-    const alts = (entry.alternates ?? [])
-      .map(
-        (alt) =>
-          `    <xhtml:link rel="alternate" hreflang="${escapeXml(alt.hreflang)}" href="${escapeXml(alt.href)}" />`,
-      )
-      .join('\n');
-    return `  <url>
-    <loc>${escapeXml(entry.loc)}</loc>
-    <lastmod>${escapeXml(entry.lastmod)}</lastmod>${alts ? `\n${alts}` : ''}
-  </url>`;
-  })
-  .join('\n')}
-</urlset>`;
+  const { shardsById } = buildSitemapShards(enTax, hiTax);
+  const entries = shardsById.get(cleanShard);
+
+  if (!entries || entries.length === 0) {
+    return new NextResponse('Sitemap shard not found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'public, max-age=0, s-maxage=60',
+      },
+    });
+  }
+
+  const xml = renderSitemapUrlsetXml(entries);
 
   return new NextResponse(xml, {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+      'X-Robots-Tag': 'noindex, follow',
+      'Cache-Control':
+        'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
     },
   });
 }

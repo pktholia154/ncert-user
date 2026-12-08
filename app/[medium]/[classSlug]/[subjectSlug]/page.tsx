@@ -1,16 +1,25 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { AppShell } from '@/components/organisms/AppShell';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
 import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
 import { ChapterRow } from '@/components/molecules/ChapterRow';
-import { getBookDetails, isValidMedium } from '@/lib/data/firestore-reader';
+import {
+  buildAppNavContext,
+  getAvailableMediumsForRoute,
+  getBookDetails,
+  isValidMedium,
+  lookupLiveRouteRegistryDoc,
+} from '@/lib/data/firestore-reader';
 import {
   buildBookJsonLd,
+  buildOgImageUrl,
   getCanonicalUrl,
   getHreflangAlternates,
+  sanitizeMetaDescription,
+  sanitizeMetaTitle,
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
@@ -32,22 +41,54 @@ export async function generateMetadata({
   }
 
   const { taxonomy, classItem, book } = data;
-  const title = `${book.title} — ${classItem.name} Chapters, Notes & Solutions`;
-  const description = `${book.description} Access ${book.chapterCount} sequential chapters with revision notes, NCERT exercise solutions, important questions, and ${book.quizCount} MCQs.`;
+  const availableMediums = await getAvailableMediumsForRoute(
+    { type: 'book', classSlug, subjectSlug },
+    taxonomy,
+  );
+  const title = sanitizeMetaTitle(
+    `${book.title} — ${classItem.name} Chapters, Notes & Solutions`,
+    `${book.title} (${classItem.name})`,
+    { className: classItem.name },
+  );
+  const description = sanitizeMetaDescription(
+    book.description,
+    `Access ${book.chapterCount} NCERT ${classItem.name} ${book.subjectName} chapters with revision notes, textbook solutions, and ${book.quizCount} MCQs.`,
+  );
+  const canonicalUrl = getCanonicalUrl(`/${medium}/${classSlug}/${subjectSlug}`);
+  const fullTitle = `${title} | ${SITE_NAME}`;
+  const ogImageUrl = buildOgImageUrl({
+    title,
+    subtitle: description,
+    badge: `${classItem.name} · ${book.subjectName}`,
+  });
 
   return {
     title,
-    description: description.slice(0, 160),
+    description,
     alternates: {
-      canonical: getCanonicalUrl(`/${medium}/${classSlug}/${subjectSlug}`),
-      languages: getHreflangAlternates(`/${classSlug}/${subjectSlug}`),
+      canonical: canonicalUrl,
+      languages: getHreflangAlternates(`/${classSlug}/${subjectSlug}`, availableMediums),
     },
     openGraph: {
-      title: `${title} | ${SITE_NAME}`,
-      description: description.slice(0, 160),
-      url: getCanonicalUrl(`/${medium}/${classSlug}/${subjectSlug}`),
+      title: fullTitle,
+      description,
+      url: canonicalUrl,
       locale: taxonomy.locale,
       type: 'website',
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          alt: fullTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: [ogImageUrl],
     },
   };
 }
@@ -64,10 +105,15 @@ export default async function BookSyllabusPage({
 
   const data = await getBookDetails(medium, classSlug, subjectSlug);
   if (!data) {
+    const regEntry = await lookupLiveRouteRegistryDoc(`/${medium}/${classSlug}/${subjectSlug}`);
+    if (regEntry?.statusCode === 301 && regEntry.toPath) {
+      permanentRedirect(regEntry.toPath);
+    }
     notFound();
   }
 
   const { taxonomy, classItem, book } = data;
+  const navContext = await buildAppNavContext(taxonomy);
   const isHi = medium === 'hi';
 
   const breadcrumbs = [
@@ -79,7 +125,7 @@ export default async function BookSyllabusPage({
   const jsonLd = buildBookJsonLd(medium, taxonomy.locale, classItem, book, breadcrumbs);
 
   return (
-    <AppShell medium={medium}>
+    <AppShell medium={medium} navContext={navContext}>
       <JsonLdScript id="book-jsonld" data={jsonLd} />
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-7 sm:pt-9 pb-12">
@@ -98,7 +144,7 @@ export default async function BookSyllabusPage({
                 <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300 font-mono-num">
                   {classItem.name} · {book.subjectName} · {book.ncertCode}
                 </p>
-                <h1 className="mt-1 fluid-h1 font-bold text-slate-900 dark:text-white">
+                <h1 className="mt-1 text-[24px] leading-[28px] tracking-[-0.025em] font-bold text-slate-900 dark:text-white">
                   {book.title}
                 </h1>
                 <p className="mt-2.5 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300 max-w-3xl">
@@ -136,8 +182,8 @@ export default async function BookSyllabusPage({
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {isHi
-                ? 'सीधे सारांश, नोट्स, हल, महत्वपूर्ण प्रश्न या क्विज़ स्तर खोलें'
-                : 'Jump directly into Overview, Notes, Solutions, Important Qs, or Quiz Tiers'}
+                ? 'सीधे सारांश, नोट्स, हल, महत्वपूर्ण प्रश्न या MCQ क्विज़ खोलें'
+                : 'Jump directly into Overview, Notes, Solutions, Important Qs, or MCQ Quizzes'}
             </p>
           </div>
 

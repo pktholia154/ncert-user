@@ -426,10 +426,23 @@ export interface RouteRegistryEntry {
   statusCode: 301 | 410;
 }
 
+export interface SitemapImageEntry {
+  loc: string;
+}
+
 export interface SitemapUrlEntry {
   loc: string;
   lastmod: string;
   alternates?: Array<{ hreflang: string; href: string }>;
+  images?: SitemapImageEntry[];
+}
+
+export interface SitemapShardManifestItem {
+  id: string;
+  filename: string;
+  loc: string;
+  lastmod: string;
+  urlCount: number;
 }
 
 export interface StudyProgressRecord {

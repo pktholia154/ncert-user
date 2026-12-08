@@ -147,6 +147,9 @@ export function QuizRunner({
     <section aria-label="Interactive MCQ Quiz Runner" className="space-y-6">
       {/* Quiz Tier & Set Selector */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/75 space-y-4">
+        <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-white">
+          {activeQuizMeta ? activeQuizMeta.title : `${chapterTitle} — ${TIER_META[activeTier].label}`}
+        </h2>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div role="tablist" aria-label="Quiz difficulty tiers" className="flex flex-wrap gap-1.5">
             {(['all', 'foundation', 'board', 'competitive'] as const).map((tier) => {
