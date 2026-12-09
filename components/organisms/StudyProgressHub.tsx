@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   Cloud,
   LogIn,
+  Smartphone,
   Trophy,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
+import { usePWAInstall } from '@/components/providers/PWAInstallProvider';
+import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
 import { formatHumanDuration } from '@/lib/quiz/analytics';
 import type { MediumId } from '@/lib/types/curriculum';
 
@@ -24,6 +27,7 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
     bookmarks,
     quizAttempts,
   } = useStudyApp();
+  const { state: pwaState } = usePWAInstall();
   const isHi = medium === 'hi';
 
   const completedChapters = progressList.filter((p) => p.completed).length;
@@ -77,6 +81,45 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
           )}
         </div>
       </section>
+
+      {/* Contextual App Installation / Open-in-App Card (hidden automatically inside standalone PWA) */}
+      {pwaState.status !== 'HIDDEN' && (
+        <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 sm:gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white shadow-xs dark:bg-teal-600">
+                <Smartphone className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+                  {pwaState.status === 'OPEN_APP'
+                    ? isHi
+                      ? 'NCERT+ ऐप आपके डिवाइस पर इंस्टॉल है'
+                      : 'NCERT+ Studio Is Installed on This Device'
+                    : isHi
+                      ? 'होम स्क्रीन पर NCERT+ ऐप इंस्टॉल करें'
+                      : 'Install NCERT+ Studio on Your Home Screen'}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  {pwaState.status === 'OPEN_APP'
+                    ? isHi
+                      ? 'पूर्ण-स्क्रीन और तेज़ अध्ययन के लिए सीधे इंस्टॉल किए गए ऐप में स्विच करें।'
+                      : 'Switch directly to the installed app for a distraction-free, full-screen study workspace.'
+                    : pwaState.env.isApple
+                      ? isHi
+                        ? 'Safari Share मेनू से 5 सेकंड में होम स्क्रीन पर जोड़ें।'
+                        : 'Add directly to your Home Screen or Mac Dock in seconds via Safari Share.'
+                      : isHi
+                        ? 'एक टैप में इंस्टॉल करें — विज़िट किए गए अध्याय ऑफ़लाइन भी खुलेंगे।'
+                        : 'One-tap install with instant launch and offline access to visited chapters.'}
+                </p>
+              </div>
+            </div>
+
+            <PWAInstallButton medium={medium} />
+          </div>
+        </section>
+      )}
 
       {/* Summary KPIs */}
       <section className="grid grid-cols-3 gap-2 sm:gap-3">

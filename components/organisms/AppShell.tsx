@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
+import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
+import { PWAInstallSheet } from '@/components/molecules/PWAInstallSheet';
+import { PWAToastAndOffline } from '@/components/molecules/PWAToastAndOffline';
 import type { AppNavContext } from '@/lib/data/firestore-reader';
 import type { MediumId } from '@/lib/types/curriculum';
 
@@ -108,8 +111,10 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
             })}
           </nav>
 
-          {/* Zone 3: Theme Toggle + Auth Action */}
+          {/* Zone 3: Compact Smart PWA Install + Theme Toggle + Auth Action */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton medium={medium} />
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -248,6 +253,10 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
           </Link>
         </div>
       </nav>
+
+      {/* Adaptive Apple / In-App Browser Visual Bottom Sheet & Feedback Toast */}
+      <PWAInstallSheet medium={medium} />
+      <PWAToastAndOffline medium={medium} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ const MARKETING_PARAMS = [
   'utm_content',
   'gclid',
   'fbclid',
+  'source',
 ];
 
 function getEffectiveHost(request: NextRequest): string {
@@ -31,7 +32,7 @@ export function middleware(request: NextRequest) {
   const effectiveHost = getEffectiveHost(request);
   const isRawOriginHost = effectiveHost.endsWith('.run.app');
 
-  // Skip static assets, OG image generator, and API routes
+  // Skip static assets, PWA manifest/SW/icons, OG image generator, and API routes
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/') ||
@@ -40,6 +41,10 @@ export function middleware(request: NextRequest) {
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/sitemaps/') ||
     pathname === '/robots.txt' ||
+    pathname === '/manifest.webmanifest' ||
+    pathname === '/sw.js' ||
+    pathname === '/apple-touch-icon.png' ||
+    pathname.startsWith('/pwa-') ||
     pathname === '/favicon.ico' ||
     pathname === '/favicon.svg'
   ) {
@@ -127,5 +132,7 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|favicon.svg).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|favicon.svg|manifest.webmanifest|sw.js|apple-touch-icon.png|pwa-).*)',
+  ],
 };

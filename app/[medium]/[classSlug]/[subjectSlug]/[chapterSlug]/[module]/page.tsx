@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
@@ -13,6 +13,10 @@ import {
   ModuleStickyTabs,
 } from '@/components/organisms/ModuleReaderControls';
 import { QuizRunner } from '@/components/organisms/QuizRunner';
+import {
+  extractQuizTocItems,
+  QuizSeoQuestionBank,
+} from '@/components/organisms/QuizSeoQuestionBank';
 import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
 import { ReviewerBadge } from '@/components/molecules/ReviewerBadge';
@@ -180,7 +184,10 @@ export default async function ModuleReaderPage({
   const jsonLd = buildModuleJsonLd(chapter, taxonomy.locale, moduleSlug, breadcrumbs);
 
   const activeBlocks = moduleSlug === 'quiz' ? [] : chapter.modules[moduleSlug];
-  const tocItems = moduleSlug === 'quiz' ? [] : extractTocItems(activeBlocks);
+  const tocItems =
+    moduleSlug === 'quiz'
+      ? extractQuizTocItems(chapter.title, chapter.quizSets, chapter.quizQuestions)
+      : extractTocItems(activeBlocks);
 
   return (
     <AppShell medium={medium} navContext={navContext}>
@@ -246,22 +253,20 @@ export default async function ModuleReaderPage({
         <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-7 items-start">
           <article className="lg:col-span-8 min-w-0 space-y-5 sm:space-y-6">
             {moduleSlug === 'quiz' ? (
-              <Suspense
-                fallback={
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                    Loading interactive quiz runner...
-                  </div>
-                }
+              <QuizRunner
+                chapterKey={chapter.chapterKey}
+                chapterTitle={chapter.title}
+                quizSets={chapter.quizSets}
+                questions={chapter.quizQuestions}
+                notesHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/notes`}
+                solutionsHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/solutions`}
               >
-                <QuizRunner
-                  chapterKey={chapter.chapterKey}
+                <QuizSeoQuestionBank
                   chapterTitle={chapter.title}
                   quizSets={chapter.quizSets}
                   questions={chapter.quizQuestions}
-                  notesHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/notes`}
-                  solutionsHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/solutions`}
                 />
-              </Suspense>
+              </QuizRunner>
             ) : activeBlocks.length > 0 ? (
               <ContentBlockRenderer blocks={activeBlocks} />
             ) : (

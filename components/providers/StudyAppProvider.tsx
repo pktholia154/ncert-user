@@ -393,7 +393,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Strip marketing tracking params without reload (Pillar 3)
+    // Strip marketing & PWA launch tracking params without reload (Pillar 3)
     try {
       const url = new URL(window.location.href);
       const marketingParams = [
@@ -404,6 +404,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         'utm_content',
         'gclid',
         'fbclid',
+        'source',
       ];
       let modified = false;
       for (const param of marketingParams) {

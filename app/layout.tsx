@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { PWAInstallProvider } from '@/components/providers/PWAInstallProvider';
 import { StudyAppProvider } from '@/components/providers/StudyAppProvider';
 import { buildOgImageUrl, getSiteBaseUrl, SITE_NAME } from '@/lib/seo/structured-data';
 import './globals.css';
@@ -46,8 +47,18 @@ const DEFAULT_OG_IMAGE = buildOgImageUrl({
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteBaseUrl()),
+  applicationName: SITE_NAME,
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'NCERT+',
+  },
   icons: {
-    icon: '/favicon.svg',
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   title: {
     default: DEFAULT_OG_TITLE,
@@ -130,7 +141,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body suppressHydrationWarning>
-        <StudyAppProvider>{children}</StudyAppProvider>
+        <PWAInstallProvider>
+          <StudyAppProvider>{children}</StudyAppProvider>
+        </PWAInstallProvider>
       </body>
     </html>
   );

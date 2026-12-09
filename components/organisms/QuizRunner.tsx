@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
 import { QuizHubCard } from '@/components/molecules/QuizHubCard';
 import { QuizActiveRunner } from '@/components/organisms/QuizActiveRunner';
@@ -30,6 +29,7 @@ interface QuizRunnerProps {
   questions: QuizQuestion[];
   notesHref?: string;
   solutionsHref?: string;
+  children?: React.ReactNode;
 }
 
 type RunnerMode =
@@ -39,7 +39,7 @@ type RunnerMode =
   | { view: 'drill'; quizId: string; questionIds: string[]; sessionNonce: number };
 
 const TIER_LABELS: Record<QuizTierId | 'all', string> = {
-  all: 'All Quizzes',
+  all: 'All',
   foundation: 'Foundation',
   board: 'Board',
   competitive: 'Competitive',
@@ -52,30 +52,15 @@ export function QuizRunner({
   questions,
   notesHref,
   solutionsHref,
+  children,
 }: QuizRunnerProps) {
-  const searchParams = useSearchParams();
-  const initialTierParam = searchParams.get('tier');
-  const initialQuizParam = searchParams.get('quiz');
-
   const quizzes = useMemo(
     () => buildNormalizedQuizzes(quizSets, questions, chapterTitle),
     [quizSets, questions, chapterTitle],
   );
 
-  const [tierFilter, setTierFilter] = useState<QuizTierId | 'all'>(() =>
-    initialTierParam === 'foundation' ||
-    initialTierParam === 'board' ||
-    initialTierParam === 'competitive'
-      ? initialTierParam
-      : 'all',
-  );
-
-  const [mode, setMode] = useState<RunnerMode>(() => {
-    if (initialQuizParam && quizzes.some((q) => q.quizId === initialQuizParam)) {
-      return { view: 'attempt', quizId: initialQuizParam, sessionNonce: 1 };
-    }
-    return { view: 'hub' };
-  });
+  const [tierFilter, setTierFilter] = useState<QuizTierId | 'all'>('all');
+  const [mode, setMode] = useState<RunnerMode>({ view: 'hub' });
 
   const [store, setStore] = useState<ChapterQuizStore>({ drafts: {}, history: {} });
   const [savedNoticeQuizId, setSavedNoticeQuizId] = useState<string | null>(null);
@@ -87,17 +72,35 @@ export function QuizRunner({
 
   const { recordQuizAttempt } = useStudyApp();
 
-  // Hydrate per-quiz drafts & completed review snapshots after mount (zero SSR mismatch)
+  const quizIdsKey = quizzes.map((q) => q.quizId).join('|');
+
+  // Hydrate per-quiz drafts, completed review snapshots, and optional query params after mount (zero SSR Suspense bailout)
   useEffect(() => {
     let active = true;
     const loaded = loadChapterQuizStore(chapterKey);
+    const params = new URLSearchParams(window.location.search);
+    const tierParam = params.get('tier');
+    const quizParam = params.get('quiz');
+    const validQuizIds = quizIdsKey ? quizIdsKey.split('|') : [];
+
     queueMicrotask(() => {
-      if (active) setStore(loaded);
+      if (!active) return;
+      setStore(loaded);
+      if (
+        tierParam === 'foundation' ||
+        tierParam === 'board' ||
+        tierParam === 'competitive'
+      ) {
+        setTierFilter(tierParam);
+      }
+      if (quizParam && validQuizIds.includes(quizParam)) {
+        setMode({ view: 'attempt', quizId: quizParam, sessionNonce: 1 });
+      }
     });
     return () => {
       active = false;
     };
-  }, [chapterKey]);
+  }, [chapterKey, quizIdsKey]);
 
   const availableTiers = useMemo(() => {
     const set = new Set<QuizTierId>();
@@ -348,58 +351,33 @@ export function QuizRunner({
     );
   }
 
-  // 4. Default View: Chapter Quiz Hub (Separately Attemptable Quizzes)
+  // 4. Default View: Compact Interactive Quiz Launcher + Full SSR Flattened MCQ Bank Below
   return (
-    <section aria-label="Chapter Quizzes Hub" className="space-y-4 sm:space-y-5">
-      {/* Chapter Quiz Overview Header */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75 space-y-4">
-        <div>
-          <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-            {chapterTitle} — Practice Quizzes
-          </h2>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Attempt each quiz independently with immediate right/wrong feedback, then submit to
-            review your score, accuracy, and topic-wise analysis.
-          </p>
-        </div>
-
-        {/* Clean 3-Stat Chapter KPI Row */}
-        <dl className="grid grid-cols-3 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div>
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Completed
-            </dt>
-            <dd className="mt-0.5 font-mono-num text-base sm:text-xl font-bold text-slate-900 dark:text-white">
-              {hubStats.completedQuizzes}/{hubStats.totalQuizzes}
-            </dd>
+    <div className="space-y-6">
+      <section
+        id="quiz-launcher"
+        aria-label="Interactive Chapter Quizzes"
+        className="scroll-mt-24 space-y-2.5"
+      >
+        {/* Compact Header & Inline Stats + Optional Tier Filter */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+              Interactive Practice Quizzes
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+              {hubStats.totalQuizzes} {hubStats.totalQuizzes === 1 ? 'Quiz' : 'Quizzes'} ·{' '}
+              {hubStats.totalQuestions} MCQs · {hubStats.completedQuizzes}/{hubStats.totalQuizzes}{' '}
+              Done
+              {hubStats.avgBestAccuracy !== null ? ` · Best Avg ${hubStats.avgBestAccuracy}%` : ''}
+            </p>
           </div>
 
-          <div>
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total MCQs
-            </dt>
-            <dd className="mt-0.5 font-mono-num text-base sm:text-xl font-bold text-slate-900 dark:text-white">
-              {hubStats.totalQuestions}
-            </dd>
-          </div>
-
-          <div>
-            <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Best Average
-            </dt>
-            <dd className="mt-0.5 font-mono-num text-base sm:text-xl font-bold text-emerald-700 dark:text-emerald-400">
-              {hubStats.avgBestAccuracy !== null ? `${hubStats.avgBestAccuracy}%` : '—'}
-            </dd>
-          </div>
-        </dl>
-
-        {/* Difficulty Tier Filter Controls (shown only when >1 difficulty tier exists) */}
-        {availableTiers.length > 1 && (
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+          {availableTiers.length > 1 && (
             <div
               role="tablist"
               aria-label="Filter quizzes by difficulty tier"
-              className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-lg bg-slate-100 p-1 dark:bg-slate-800 sm:inline-flex"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800 shrink-0"
             >
               {(['all', ...availableTiers] as const).map((tier) => {
                 const count =
@@ -414,7 +392,7 @@ export function QuizRunner({
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setTierFilter(tier)}
-                    className={`min-h-[32px] rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       selected
                         ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -425,25 +403,28 @@ export function QuizRunner({
                 );
               })}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* Individual Quiz Cards */}
-      <div className="space-y-3.5">
-        {visibleQuizzes.map((qz) => (
-          <QuizHubCard
-            key={qz.quizId}
-            quiz={qz}
-            draft={store.drafts[qz.quizId]}
-            history={store.history[qz.quizId] ?? []}
-            onStart={handleStartQuiz}
-            onResume={handleResumeQuiz}
-            onRestart={handleRestartQuiz}
-            onReview={handleOpenReview}
-          />
-        ))}
-      </div>
-    </section>
+        {/* Compact Separately Attemptable Quiz Rows */}
+        <div className="space-y-2">
+          {visibleQuizzes.map((qz) => (
+            <QuizHubCard
+              key={qz.quizId}
+              quiz={qz}
+              draft={store.drafts[qz.quizId]}
+              history={store.history[qz.quizId] ?? []}
+              onStart={handleStartQuiz}
+              onResume={handleResumeQuiz}
+              onRestart={handleRestartQuiz}
+              onReview={handleOpenReview}
+            />
+          ))}
+        </div>
+      </section>
+
+      {/* Server-Rendered Zero-JS Flattened MCQ Question Bank */}
+      {children}
+    </div>
   );
 }
