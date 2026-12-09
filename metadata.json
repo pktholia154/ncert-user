@@ -2,5 +2,5 @@
   "name": "NCERT+ Studio",
   "description": "SEO-first academic SaaS platform for NCERT Classes 6-12 featuring SSR curriculum pages, KaTeX notes, interactive diagrams, NCERT solutions, and tiered MCQ quizzes.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

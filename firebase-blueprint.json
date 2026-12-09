@@ -246,6 +246,24 @@
           "enum": ["completed"],
           "maxLength": 24
         },
+        "quizId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quizTitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "wrongCount": {
+          "type": "integer"
+        },
+        "skippedCount": {
+          "type": "integer"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

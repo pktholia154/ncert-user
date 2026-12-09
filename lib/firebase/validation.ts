@@ -167,7 +167,14 @@ export function validateQuizAttemptPayload(
     'status',
     'createdAt',
   ];
-  const allowedKeys = new Set(requiredKeys);
+  const allowedKeys = new Set([
+    ...requiredKeys,
+    'quizId',
+    'quizTitle',
+    'durationSeconds',
+    'wrongCount',
+    'skippedCount',
+  ]);
   for (const req of requiredKeys) {
     if (!(req in payload)) return { valid: false, reason: `Missing ${req}` };
   }
@@ -199,6 +206,42 @@ export function validateQuizAttemptPayload(
     return { valid: false, reason: 'Invalid accuracyPercent' };
   }
   if (payload.status !== 'completed') return { valid: false, reason: 'status must be completed' };
+  if ('quizId' in payload && (typeof payload.quizId !== 'string' || !isValidFirestoreId(payload.quizId))) {
+    return { valid: false, reason: 'Invalid quizId' };
+  }
+  if (
+    'quizTitle' in payload &&
+    (typeof payload.quizTitle !== 'string' || payload.quizTitle.length < 1 || payload.quizTitle.length > 180)
+  ) {
+    return { valid: false, reason: 'Invalid quizTitle' };
+  }
+  if (
+    'durationSeconds' in payload &&
+    (typeof payload.durationSeconds !== 'number' ||
+      !Number.isInteger(payload.durationSeconds) ||
+      payload.durationSeconds < 0 ||
+      payload.durationSeconds > 14400)
+  ) {
+    return { valid: false, reason: 'Invalid durationSeconds' };
+  }
+  if (
+    'wrongCount' in payload &&
+    (typeof payload.wrongCount !== 'number' ||
+      !Number.isInteger(payload.wrongCount) ||
+      payload.wrongCount < 0 ||
+      payload.wrongCount > payload.total)
+  ) {
+    return { valid: false, reason: 'Invalid wrongCount' };
+  }
+  if (
+    'skippedCount' in payload &&
+    (typeof payload.skippedCount !== 'number' ||
+      !Number.isInteger(payload.skippedCount) ||
+      payload.skippedCount < 0 ||
+      payload.skippedCount > payload.total)
+  ) {
+    return { valid: false, reason: 'Invalid skippedCount' };
+  }
   return { valid: true };
 }
 

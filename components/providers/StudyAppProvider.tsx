@@ -63,9 +63,14 @@ interface StudyContextValue {
   recordQuizAttempt: (attempt: {
     chapterKey: string;
     chapterTitle: string;
+    quizId?: string;
+    quizTitle?: string;
     tier: QuizTierId;
     score: number;
     total: number;
+    wrongCount?: number;
+    skippedCount?: number;
+    durationSeconds?: number;
     accuracyPercent: number;
   }) => Promise<void>;
 }
@@ -330,10 +335,16 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
               return {
                 id: d.id,
                 chapterKey: String(data.chapterKey ?? ''),
-                chapterTitle: String(data.chapterKey ?? '').replace(/_/g, ' '),
+                chapterTitle: String(data.quizTitle ?? data.chapterKey ?? '').replace(/_/g, ' '),
+                quizId: typeof data.quizId === 'string' ? data.quizId : undefined,
+                quizTitle: typeof data.quizTitle === 'string' ? data.quizTitle : undefined,
                 tier: (data.tier ?? 'foundation') as QuizTierId,
                 score: Number(data.score ?? 0),
                 total: Number(data.total ?? 1),
+                wrongCount: typeof data.wrongCount === 'number' ? data.wrongCount : undefined,
+                skippedCount: typeof data.skippedCount === 'number' ? data.skippedCount : undefined,
+                durationSeconds:
+                  typeof data.durationSeconds === 'number' ? data.durationSeconds : undefined,
                 accuracyPercent: Number(data.accuracyPercent ?? 0),
                 createdAtIso:
                   data.createdAt && typeof data.createdAt.toDate === 'function'
@@ -636,17 +647,42 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     async (attempt: {
       chapterKey: string;
       chapterTitle: string;
+      quizId?: string;
+      quizTitle?: string;
       tier: QuizTierId;
       score: number;
       total: number;
+      wrongCount?: number;
+      skippedCount?: number;
+      durationSeconds?: number;
       accuracyPercent: number;
     }) => {
       const attemptId = sanitizeFirestoreId(
         `att_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
       );
+      const safeTotal = Math.max(1, Math.min(200, Math.round(attempt.total)));
+      const safeScore = Math.max(0, Math.min(safeTotal, Math.round(attempt.score)));
+      const safeWrong =
+        typeof attempt.wrongCount === 'number'
+          ? Math.max(0, Math.min(safeTotal, Math.round(attempt.wrongCount)))
+          : undefined;
+      const safeSkipped =
+        typeof attempt.skippedCount === 'number'
+          ? Math.max(0, Math.min(safeTotal, Math.round(attempt.skippedCount)))
+          : undefined;
+      const safeDuration =
+        typeof attempt.durationSeconds === 'number'
+          ? Math.max(0, Math.min(14400, Math.round(attempt.durationSeconds)))
+          : undefined;
+
       const localRecord: QuizAttemptRecord = {
         id: attemptId,
         ...attempt,
+        score: safeScore,
+        total: safeTotal,
+        wrongCount: safeWrong,
+        skippedCount: safeSkipped,
+        durationSeconds: safeDuration,
         createdAtIso: new Date().toISOString(),
       };
       setQuizAttempts((prev) => {
@@ -659,18 +695,35 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       const path = `users/${user.uid}/quiz_attempts/${attemptId}`;
       try {
         const { fsMod, clientMod } = await loadFirebaseModules();
+        const payload: Record<string, unknown> = {
+          userId: user.uid,
+          chapterKey: sanitizeFirestoreId(attempt.chapterKey),
+          tier: attempt.tier,
+          score: safeScore,
+          total: safeTotal,
+          accuracyPercent: Math.max(0, Math.min(100, Math.round(attempt.accuracyPercent))),
+          status: 'completed',
+          createdAt: fsMod.serverTimestamp(),
+        };
+        if (attempt.quizId) {
+          payload.quizId = sanitizeFirestoreId(attempt.quizId);
+        }
+        if (attempt.quizTitle && attempt.quizTitle.trim()) {
+          payload.quizTitle = attempt.quizTitle.trim().slice(0, 180);
+        }
+        if (typeof safeDuration === 'number') {
+          payload.durationSeconds = safeDuration;
+        }
+        if (typeof safeWrong === 'number') {
+          payload.wrongCount = safeWrong;
+        }
+        if (typeof safeSkipped === 'number') {
+          payload.skippedCount = safeSkipped;
+        }
+
         await fsMod.setDoc(
           fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'quiz_attempts', attemptId),
-          {
-            userId: user.uid,
-            chapterKey: sanitizeFirestoreId(attempt.chapterKey),
-            tier: attempt.tier,
-            score: Math.max(0, Math.min(attempt.total, Math.round(attempt.score))),
-            total: Math.max(1, Math.round(attempt.total)),
-            accuracyPercent: Math.max(0, Math.min(100, Math.round(attempt.accuracyPercent))),
-            status: 'completed',
-            createdAt: fsMod.serverTimestamp(),
-          },
+          payload,
         );
       } catch (err) {
         try {

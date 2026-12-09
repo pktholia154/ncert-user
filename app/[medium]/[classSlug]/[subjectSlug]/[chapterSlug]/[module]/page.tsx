@@ -258,6 +258,8 @@ export default async function ModuleReaderPage({
                   chapterTitle={chapter.title}
                   quizSets={chapter.quizSets}
                   questions={chapter.quizQuestions}
+                  notesHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/notes`}
+                  solutionsHref={`/${medium}/${classItem.slug}/${book.slug}/${chapter.chapterSlug}/solutions`}
                 />
               </Suspense>
             ) : activeBlocks.length > 0 ? (

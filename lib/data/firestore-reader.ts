@@ -63,11 +63,40 @@ export function cleanText(value: unknown, fallback = ''): string {
 
 export function cleanMultilineText(value: unknown, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
-  return value.replace(/[ \t]+/g, ' ').trim();
+  return value
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trimEnd())
+    .join('\n')
+    .trim();
 }
 
 /**
- * Decodes a Firestore REST Value object into plain JS values.
+ * Recursively unwraps Firestore encoded nested 2D array wrappers
+ * (`{ __fsNestedArray: true, items: [...] }`) into native JavaScript arrays
+ * immediately upon document decoding.
+ */
+export function unwrapFirestoreNestedArrays(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(unwrapFirestoreNestedArrays);
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (obj.__fsNestedArray === true && Array.isArray(obj.items)) {
+      return obj.items.map(unwrapFirestoreNestedArrays);
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = unwrapFirestoreNestedArrays(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Decodes a Firestore REST Value object into plain JS values,
+ * immediately unwrapping encoded nested 2D arrays (`__fsNestedArray`).
  */
 export function decodeFirestoreValue(val: unknown): unknown {
   if (!val || typeof val !== 'object') return val;
@@ -88,9 +117,12 @@ export function decodeFirestoreValue(val: unknown): unknown {
     for (const [k, v] of Object.entries(fields)) {
       out[k] = decodeFirestoreValue(v);
     }
+    if (out.__fsNestedArray === true && Array.isArray(out.items)) {
+      return out.items;
+    }
     return out;
   }
-  return val;
+  return unwrapFirestoreNestedArrays(val);
 }
 
 export function decodeFirestoreDoc(doc: {
@@ -112,15 +144,16 @@ export function decodeFirestoreDoc(doc: {
       out[k] = decodeFirestoreValue(v);
     }
   }
-  return out;
+  return unwrapFirestoreNestedArrays(out) as Record<string, unknown>;
 }
 
 /**
- * Unwraps Firestore `{ __fsNestedArray: true, items: [...] }` table headers/rows.
+ * Unwraps Firestore `{ __fsNestedArray: true, items: [...] }` or native 2D table rows/headers.
  */
 export function unwrapFsNestedRows(raw: unknown): string[][] {
-  if (!Array.isArray(raw)) return [];
-  return raw
+  const unwrapped = unwrapFirestoreNestedArrays(raw);
+  if (!Array.isArray(unwrapped)) return [];
+  return unwrapped
     .map((entry) => {
       if (Array.isArray(entry)) {
         return entry.map((cell) => String(cell ?? ''));
@@ -131,7 +164,7 @@ export function unwrapFsNestedRows(raw: unknown): string[][] {
         'items' in entry &&
         Array.isArray((entry as { items?: unknown[] }).items)
       ) {
-        return ((entry as { items: unknown[] }).items).map((cell) => String(cell ?? ''));
+        return (entry as { items: unknown[] }).items.map((cell) => String(cell ?? ''));
       }
       if (typeof entry === 'string' || typeof entry === 'number') {
         return [String(entry)];
@@ -141,21 +174,25 @@ export function unwrapFsNestedRows(raw: unknown): string[][] {
     .filter((row) => row.length > 0);
 }
 
-export function unwrapFsNestedHeaders(raw: unknown): string[] {
-  if (!Array.isArray(raw) || raw.length === 0) return [];
-  const first = raw[0];
+export function unwrapFsNestedHeaderRows(raw: unknown): string[][] {
+  const unwrapped = unwrapFirestoreNestedArrays(raw);
+  if (!Array.isArray(unwrapped) || unwrapped.length === 0) return [];
+  const first = unwrapped[0];
   if (
-    first &&
-    typeof first === 'object' &&
-    'items' in first &&
-    Array.isArray((first as { items?: unknown[] }).items)
+    Array.isArray(first) ||
+    (first &&
+      typeof first === 'object' &&
+      'items' in first &&
+      Array.isArray((first as { items?: unknown[] }).items))
   ) {
-    return (first as { items: unknown[] }).items.map((h) => String(h ?? ''));
+    return unwrapFsNestedRows(unwrapped);
   }
-  if (Array.isArray(first)) {
-    return first.map((h) => String(h ?? ''));
-  }
-  return raw.map((h) => String(h ?? ''));
+  return [unwrapped.map((h) => String(h ?? ''))];
+}
+
+export function unwrapFsNestedHeaders(raw: unknown): string[] {
+  const rows = unwrapFsNestedHeaderRows(raw);
+  return rows[0] ?? [];
 }
 
 async function fetchDefaultDocByPath(
@@ -308,10 +345,11 @@ function extractModuleSeo(doc: Record<string, unknown> | null): ModuleSeoMeta | 
  * Normalizes any real Firestore `(default)` contentBlock into our strongly typed ContentBlock union.
  */
 export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): ContentBlock[] {
-  if (!Array.isArray(rawBlocks)) return [];
+  const decodedBlocks = unwrapFirestoreNestedArrays(rawBlocks);
+  if (!Array.isArray(decodedBlocks)) return [];
   const blocks: ContentBlock[] = [];
 
-  rawBlocks.forEach((raw, idx) => {
+  decodedBlocks.forEach((raw, idx) => {
     if (!raw || typeof raw !== 'object') return;
     const b = raw as Record<string, unknown>;
     const type = String(b.type ?? '').toLowerCase();
@@ -324,7 +362,8 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
       case 'heading': {
         const text = cleanText(b.text);
         if (!text) return;
-        const level = Number(b.level) === 3 ? 3 : 2;
+        const rawLevel = Number(b.level);
+        const level: 2 | 3 | 4 = rawLevel === 4 ? 4 : rawLevel === 3 ? 3 : 2;
         blocks.push({ id, type: 'heading', level, text });
         return;
       }
@@ -346,7 +385,8 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
         return;
       }
 
-      case 'leadin_list': {
+      case 'leadin_list':
+      case 'leadinlist': {
         const rawItems = Array.isArray(b.items) ? b.items : [];
         const items = rawItems
           .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
@@ -361,14 +401,16 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
       }
 
       case 'table': {
-        const headers = unwrapFsNestedHeaders(b.headers);
+        const headerRows = unwrapFsNestedHeaderRows(b.headers);
+        const headers = headerRows[0] ?? [];
         const rows = unwrapFsNestedRows(b.rows);
         if (headers.length === 0 && rows.length === 0) return;
         blocks.push({
           id,
           type: 'comparisonTable',
-          title: cleanText(b.title, 'Reference Table'),
+          title: cleanText(b.title, ''),
           headers,
+          headerRows: headerRows.length > 0 ? headerRows : undefined,
           rows,
         });
         return;
@@ -383,7 +425,9 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
           rawVar === 'exam_trap' ||
           rawVar === 'tip' ||
           rawVar === 'warning' ||
-          rawVar === 'activity'
+          rawVar === 'activity' ||
+          rawVar === 'theorem' ||
+          rawVar === 'example'
             ? rawVar
             : 'note';
         blocks.push({ id, type: 'callout', variant, title, text });
@@ -412,16 +456,56 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
               })
           : [];
         if (series.length === 0 || data.length === 0) return;
+        const rawChartType = String(b.chartType ?? 'bar').toLowerCase();
+        const chartType: 'bar' | 'line' | 'area' | 'scatter' =
+          rawChartType === 'line' || rawChartType === 'area' || rawChartType === 'scatter'
+            ? rawChartType
+            : 'bar';
         blocks.push({
           id,
           type: 'chart',
           title: cleanText(b.title, 'Data Comparison'),
-          chartType: String(b.chartType ?? 'bar').toLowerCase() === 'line' ? 'line' : 'bar',
+          chartType,
           xAxisKey: String(b.xAxisKey ?? Object.keys(data[0])[0] ?? 'label'),
           xLabel: cleanText(b.xLabel),
           yLabel: cleanText(b.yLabel),
           series,
           data,
+        });
+        return;
+      }
+
+      case 'plot': {
+        const parseDomain = (rawDom: unknown, fallback: [number, number]): [number, number] => {
+          if (Array.isArray(rawDom) && rawDom.length >= 2) {
+            const min = Number(rawDom[0]);
+            const max = Number(rawDom[1]);
+            if (Number.isFinite(min) && Number.isFinite(max) && max > min) {
+              return [min, max];
+            }
+          }
+          return fallback;
+        };
+        const rawExprs = Array.isArray(b.expressions) ? b.expressions : [];
+        const expressions = rawExprs
+          .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
+          .map((e) => ({
+            fn: String(e.fn ?? '').trim(),
+            label: typeof e.label === 'string' ? cleanText(e.label) : undefined,
+            color: typeof e.color === 'string' ? e.color.trim() : undefined,
+          }))
+          .filter((e) => e.fn.length > 0);
+        if (expressions.length === 0) return;
+        blocks.push({
+          id,
+          type: 'plot',
+          title: cleanText(b.title, 'Function Plot'),
+          caption: typeof b.caption === 'string' ? cleanText(b.caption) : undefined,
+          xDomain: parseDomain(b.xDomain, [-10, 10]),
+          yDomain: parseDomain(b.yDomain, [-10, 10]),
+          xLabel: typeof b.xLabel === 'string' ? cleanText(b.xLabel) : undefined,
+          yLabel: typeof b.yLabel === 'string' ? cleanText(b.yLabel) : undefined,
+          expressions,
         });
         return;
       }
@@ -469,6 +553,37 @@ export function normalizeFirestoreBlocks(rawBlocks: unknown, idPrefix: string): 
           title: cleanText(b.title, 'Scientific Diagram'),
           caption: typeof b.caption === 'string' ? cleanText(b.caption) : undefined,
           svgMarkup,
+        });
+        return;
+      }
+
+      case 'smiles': {
+        const data = typeof b.data === 'string' ? b.data.trim() : '';
+        if (!data) return;
+        blocks.push({
+          id,
+          type: 'smiles',
+          title: cleanText(b.title, 'Molecular Structure'),
+          caption: typeof b.caption === 'string' ? cleanText(b.caption) : undefined,
+          data,
+        });
+        return;
+      }
+
+      case 'html5': {
+        const data = typeof b.data === 'string' ? b.data.trim() : '';
+        if (!data) return;
+        const rawHeight = Number(b.height);
+        const height = Number.isFinite(rawHeight)
+          ? Math.min(Math.max(Math.round(rawHeight), 120), 800)
+          : 260;
+        blocks.push({
+          id,
+          type: 'html5',
+          title: cleanText(b.title, 'Interactive Visual'),
+          caption: typeof b.caption === 'string' ? cleanText(b.caption) : undefined,
+          height,
+          data,
         });
         return;
       }

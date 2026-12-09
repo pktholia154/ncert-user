@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowDown,
   BookMarked,
+  BookOpenCheck,
+  Calculator,
   CheckCircle2,
   FlaskConical,
   Info,
@@ -10,6 +12,13 @@ import {
 } from 'lucide-react';
 import { MathFormula } from '@/components/atoms/MathFormula';
 import { RichAcademicText } from '@/components/atoms/RichAcademicText';
+import { ChartBlockClient } from '@/components/molecules/visuals/ChartBlockClient';
+import { Html5SandboxFrame } from '@/components/molecules/visuals/Html5SandboxFrame';
+import { MermaidBlockClient } from '@/components/molecules/visuals/MermaidBlockClient';
+import { PlotBlockSvg } from '@/components/molecules/visuals/PlotBlockSvg';
+import { SmilesBlockClient } from '@/components/molecules/visuals/SmilesBlockClient';
+import { parseMermaidFlowchart } from '@/lib/content/mermaid-fallback';
+import { sanitizeInlineSvg } from '@/lib/content/sanitize-svg';
 import type { ContentBlock } from '@/lib/types/curriculum';
 
 interface ContentBlockRendererProps {
@@ -47,20 +56,6 @@ export function extractTocItems(blocks: ContentBlock[]): Array<{ id: string; lab
   return items;
 }
 
-function sanitizeSvgMarkup(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, '')
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
-}
-
-/**
- * 100% SSR-compatible ContentBlockRenderer supporting all real ncert-plus (default)
- * Firestore blocks: Markdown+KaTeX paragraphs, tables, charts, process flows,
- * mermaid flowcharts, scientific SVGs, glossaries, NCERT exercise solutions,
- * and CBSE 5-type important questions.
- */
 function isH2Block(block: ContentBlock): boolean {
   return (
     block.type === 'answerBox' ||
@@ -75,13 +70,20 @@ function isH2Block(block: ContentBlock): boolean {
   );
 }
 
+/**
+ * 100% SSR-compatible ContentBlockRenderer dispatching all 13 curriculum content blocks:
+ * heading (2|3|4), para, list, leadin_list, callout (6 variants), flow, table,
+ * chart (Recharts + SSR data table), plot (SSR SVG), svg (allowlist-sanitized),
+ * smiles (2D molecule), mermaid (strict SVG + SSR concept map), and html5 (sandboxed iframe),
+ * plus composite chapter modules (glossaries, NCERT exercises, CBSE 5-type important questions).
+ */
 export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRendererProps) {
   if (!blocks || blocks.length === 0) return null;
 
   const firstH2Index = nested ? 0 : blocks.findIndex(isH2Block);
 
   return (
-    <div className={nested ? 'space-y-3' : 'space-y-4 sm:space-y-6'}>
+    <div className={nested ? 'space-y-3 min-w-0' : 'space-y-4 sm:space-y-6 min-w-0'}>
       {blocks.map((block, blockIdx) => {
         switch (block.type) {
           case 'answerBox':
@@ -94,11 +96,10 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                   {block.heading}
                 </h2>
-                <RichAcademicText
-                  text={block.summary}
-                  asBlock
-                  className="mt-2 text-sm sm:text-base text-slate-700 dark:text-slate-200"
-                />
+                {/* Plain-text summary field kept unparsed per content hygiene policy */}
+                <p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-200">
+                  {block.summary}
+                </p>
                 {block.keyFormula && (
                   <div className="mt-3 rounded-lg border border-indigo-200/70 bg-white px-3 py-2 dark:border-indigo-900/60 dark:bg-slate-900/80">
                     <MathFormula latex={block.keyFormula} displayMode />
@@ -108,20 +109,20 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
             );
 
           case 'heading': {
+            // Heading fields are always clean plain text with zero math or Markdown parsing
             if (nested) {
               return (
                 <p
                   key={block.id}
                   id={block.id}
-                  className="scroll-mt-28 font-display text-base font-semibold text-slate-900 dark:text-slate-100"
+                  className="scroll-mt-28 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100"
                 >
                   {block.text}
                 </p>
               );
             }
             const hasPrecedingH2 = firstH2Index !== -1 && firstH2Index < blockIdx;
-            const renderAsH2 = block.level === 2 || !hasPrecedingH2;
-            if (renderAsH2) {
+            if (block.level === 2 || !hasPrecedingH2) {
               return (
                 <h2
                   key={block.id}
@@ -130,6 +131,17 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 >
                   {block.text}
                 </h2>
+              );
+            }
+            if (block.level === 4) {
+              return (
+                <h4
+                  key={block.id}
+                  id={block.id}
+                  className="scroll-mt-28 font-display text-base font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  {block.text}
+                </h4>
               );
             }
             return (
@@ -149,7 +161,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 key={block.id}
                 text={block.text}
                 asBlock
-                className="text-sm sm:text-base text-slate-700 dark:text-slate-300 max-w-[74ch]"
+                className="text-sm sm:text-base text-slate-700 dark:text-slate-300 max-w-[74ch] min-w-0"
               />
             );
 
@@ -163,7 +175,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 }`}
               >
                 {block.items.map((item, idx) => (
-                  <li key={idx} className="pl-1">
+                  <li key={idx} className="pl-1 min-w-0">
                     <RichAcademicText text={item} />
                   </li>
                 ))}
@@ -178,12 +190,12 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 {block.items.map((item, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2.5 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300"
+                    className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-3 py-2.5 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 min-w-0"
                   >
                     {item.leadin && (
                       <span className="font-display font-semibold text-slate-900 dark:text-slate-100">
                         {block.ordered ? `${idx + 1}. ` : ''}
-                        {item.leadin}
+                        <RichAcademicText text={item.leadin} />
                         {item.text ? ': ' : ''}
                       </span>
                     )}
@@ -200,6 +212,21 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
           case 'chart':
             return <DataChartBlock key={block.id} block={block} />;
 
+          case 'plot':
+            return (
+              <PlotBlockSvg
+                key={block.id}
+                id={block.id}
+                title={block.title}
+                caption={block.caption}
+                xDomain={block.xDomain}
+                yDomain={block.yDomain}
+                xLabel={block.xLabel}
+                yLabel={block.yLabel}
+                expressions={block.expressions}
+              />
+            );
+
           case 'flow':
             return <ProcessFlowBlock key={block.id} block={block} />;
 
@@ -207,6 +234,9 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
             return <MermaidDiagramBlock key={block.id} block={block} />;
 
           case 'inlineSvg':
+            return <InlineSvgBlock key={block.id} block={block} />;
+
+          case 'smiles':
             return (
               <figure
                 key={block.id}
@@ -215,19 +245,28 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               >
                 {block.title && (
                   <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-                    {block.title}
+                    <RichAcademicText text={block.title} />
                   </p>
                 )}
-                <div
-                  className="mt-3 overflow-x-auto rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700 dark:bg-slate-100 flex justify-center [&_svg]:max-w-full [&_svg]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(block.svgMarkup) }}
-                />
+                <SmilesBlockClient smiles={block.data} title={block.title} />
                 {block.caption && (
                   <figcaption className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                     <RichAcademicText text={block.caption} />
                   </figcaption>
                 )}
               </figure>
+            );
+
+          case 'html5':
+            return (
+              <Html5SandboxFrame
+                key={block.id}
+                id={block.id}
+                title={block.title}
+                caption={block.caption}
+                height={block.height}
+                data={block.data}
+              />
             );
 
           case 'glossaryList':
@@ -248,8 +287,9 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                       <dt className="font-display text-sm font-semibold text-indigo-700 dark:text-indigo-300">
                         {item.term}
                       </dt>
+                      {/* Plain-text glossary definition kept unparsed */}
                       <dd className="mt-1 text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                        <RichAcademicText text={item.definitionPlain} />
+                        {item.definitionPlain}
                       </dd>
                     </div>
                   ))}
@@ -274,7 +314,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                     <article
                       key={q.qId}
                       id={q.anchorId}
-                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70 min-w-0"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-num">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
@@ -312,7 +352,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70 min-w-0"
                     >
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
@@ -339,19 +379,21 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                       )}
 
                       <div className="mt-2 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
-                        <RichAcademicText text={item.questionMd} />
+                        <RichAcademicText text={item.questionMd} asBlock />
                       </div>
 
                       <ol className="mt-2.5 grid grid-cols-1 gap-1.5 sm:gap-2 sm:grid-cols-2">
                         {item.optionsMd.map((opt, oIdx) => (
                           <li
                             key={oIdx}
-                            className="flex items-start gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs sm:text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300"
+                            className="flex items-start gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 text-xs sm:text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300 min-w-0"
                           >
                             <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100 shrink-0">
                               ({String.fromCharCode(65 + oIdx)})
                             </span>
-                            <RichAcademicText text={opt} />
+                            <span className="min-w-0 overflow-x-auto">
+                              <RichAcademicText text={opt} />
+                            </span>
                           </li>
                         ))}
                       </ol>
@@ -390,7 +432,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70 min-w-0"
                     >
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         <span className="font-semibold text-amber-700 dark:text-amber-300">
@@ -447,7 +489,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                     <article
                       key={item.qId}
                       id={item.anchorId}
-                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70 min-w-0"
                     >
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
                         <span className="font-semibold text-indigo-700 dark:text-indigo-300">
@@ -475,13 +517,15 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                             key={sIdx}
                             className="rounded-lg border border-slate-200/80 bg-slate-50/40 p-3 dark:border-slate-800 dark:bg-slate-950/30"
                           >
-                            <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
-                              <span className="font-mono-num text-indigo-700 dark:text-indigo-300 mr-1.5">
+                            <div className="flex flex-wrap items-baseline gap-1.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              <span className="font-mono-num text-indigo-700 dark:text-indigo-300 shrink-0">
                                 {sq.subLabel || `(${String.fromCharCode(97 + sIdx)})`}
                               </span>
-                              <RichAcademicText text={sq.questionMd} />
+                              <div className="min-w-0 flex-1">
+                                <RichAcademicText text={sq.questionMd} asBlock />
+                              </div>
                               {sq.marks ? (
-                                <span className="ml-1.5 font-mono-num text-[11px] font-normal text-slate-500">
+                                <span className="font-mono-num text-[11px] font-normal text-slate-500 shrink-0">
                                   [{sq.marks}M]
                                 </span>
                               ) : null}
@@ -506,15 +550,15 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 className="scroll-mt-24 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70"
               >
                 <figcaption className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  {block.title}
+                  <RichAcademicText text={block.title} />
                 </figcaption>
-                <div className="mt-2 rounded-lg bg-white px-3 py-2 border border-slate-200/80 dark:border-slate-800 dark:bg-slate-950/60">
+                <div className="mt-2 rounded-lg bg-white px-3 py-2 border border-slate-200/80 dark:border-slate-800 dark:bg-slate-950/60 overflow-x-auto">
                   <MathFormula latex={block.latex} displayMode />
                 </div>
                 {block.explanation && (
-                  <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                    <RichAcademicText text={block.explanation} />
-                  </p>
+                  <div className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                    <RichAcademicText text={block.explanation} asBlock />
+                  </div>
                 )}
               </figure>
             );
@@ -529,16 +573,16 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                   {block.items.map((item) => (
                     <div
                       key={item.label}
-                      className="rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/70"
+                      className="rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/70 min-w-0"
                     >
                       <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                        {item.label}
+                        <RichAcademicText text={item.label} />
                       </p>
-                      <div className="mt-1.5 py-0.5">
+                      <div className="mt-1.5 py-0.5 overflow-x-auto">
                         <MathFormula latex={item.latex} displayMode />
                       </div>
                       <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                        {item.note}
+                        <RichAcademicText text={item.note} />
                       </p>
                     </div>
                   ))}
@@ -546,29 +590,41 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
               </section>
             );
 
-          case 'comparisonTable':
+          case 'comparisonTable': {
+            const headerRows =
+              block.headerRows && block.headerRows.length > 0
+                ? block.headerRows
+                : block.headers.length > 0
+                  ? [block.headers]
+                  : [];
+
             return (
-              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-2">
+              <section key={block.id} id={block.id} className="scroll-mt-24 space-y-2 min-w-0">
                 {block.title && (
                   <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-                    {block.title}
+                    <RichAcademicText text={block.title} />
                   </p>
                 )}
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                  <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                    {block.headers.length > 0 && (
+                <div className="max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  <table className="w-full min-w-[420px] text-left text-xs sm:text-sm border-collapse">
+                    {headerRows.length > 0 && (
                       <thead>
-                        <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-                          {block.headers.map((header, hIdx) => (
-                            <th
-                              key={hIdx}
-                              scope="col"
-                              className="px-2.5 sm:px-3.5 py-2 font-display text-xs font-semibold text-slate-700 dark:text-slate-200"
-                            >
-                              <RichAcademicText text={header} />
-                            </th>
-                          ))}
-                        </tr>
+                        {headerRows.map((hRow, hrIdx) => (
+                          <tr
+                            key={hrIdx}
+                            className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"
+                          >
+                            {hRow.map((header, hIdx) => (
+                              <th
+                                key={hIdx}
+                                scope="col"
+                                className="px-2.5 sm:px-3.5 py-2 font-display text-xs font-semibold text-slate-700 dark:text-slate-200 align-top"
+                              >
+                                <RichAcademicText text={header} />
+                              </th>
+                            ))}
+                          </tr>
+                        ))}
                       </thead>
                     )}
                     <tbody className="divide-y divide-slate-200 bg-white dark:divide-slate-800 dark:bg-slate-950/40">
@@ -591,6 +647,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                 </div>
               </section>
             );
+          }
 
           case 'keyTakeaways':
             return (
@@ -612,7 +669,7 @@ export function ContentBlockRenderer({ blocks, nested = false }: ContentBlockRen
                         className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
                         aria-hidden="true"
                       />
-                      <span>
+                      <span className="min-w-0">
                         <RichAcademicText text={pt} />
                       </span>
                     </li>
@@ -659,6 +716,18 @@ function CalloutBlock({ block }: { block: Extract<ContentBlock, { type: 'callout
       title: 'text-sky-900 dark:text-sky-200',
       icon: <FlaskConical className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />,
     },
+    theorem: {
+      wrapper:
+        'border-violet-200 bg-violet-50/60 dark:border-violet-900/60 dark:bg-violet-950/30',
+      title: 'text-violet-900 dark:text-violet-200',
+      icon: <BookOpenCheck className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />,
+    },
+    example: {
+      wrapper:
+        'border-teal-200 bg-teal-50/60 dark:border-teal-900/60 dark:bg-teal-950/30',
+      title: 'text-teal-900 dark:text-teal-200',
+      icon: <Calculator className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />,
+    },
     note: {
       wrapper:
         'border-indigo-200 bg-indigo-50/50 dark:border-indigo-900/60 dark:bg-indigo-950/30',
@@ -670,222 +739,102 @@ function CalloutBlock({ block }: { block: Extract<ContentBlock, { type: 'callout
   return (
     <aside
       id={block.id}
-      className={`scroll-mt-24 rounded-xl border p-3.5 sm:p-4 ${styles.wrapper}`}
+      className={`scroll-mt-24 rounded-xl border p-3.5 sm:p-4 min-w-0 ${styles.wrapper}`}
     >
       <div className={`flex items-center gap-2 font-display text-sm sm:text-base font-semibold ${styles.title}`}>
         {styles.icon}
-        <span>{block.title}</span>
+        <span className="min-w-0">
+          <RichAcademicText text={block.title} />
+        </span>
       </div>
       <RichAcademicText
         text={block.text}
         asBlock
-        className="mt-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200"
+        className="mt-2 text-xs sm:text-sm text-slate-700 dark:text-slate-200 min-w-0"
       />
     </aside>
   );
 }
 
-const CHART_COLORS = ['#4338CA', '#059669', '#D97706', '#0284C7', '#DC2626'];
-
 function DataChartBlock({ block }: { block: Extract<ContentBlock, { type: 'chart' }> }) {
-  const width = 620;
-  const height = 270;
-  const padL = 56;
-  const padR = 24;
-  const padT = 20;
-  const padB = 54;
-  const innerW = width - padL - padR;
-  const innerH = height - padT - padB;
+  return (
+    <figure
+      id={block.id}
+      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
+    >
+      <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+        <RichAcademicText text={block.title} />
+      </p>
 
-  const allValues: number[] = [];
-  for (const row of block.data) {
-    for (const s of block.series) {
-      const v = Number(row[s.key] ?? 0);
-      if (Number.isFinite(v)) allValues.push(v);
-    }
-  }
-  const maxVal = Math.max(...allValues, 1) * 1.15;
-  const ticks = 4;
-  const groupCount = Math.max(block.data.length, 1);
-  const groupW = innerW / groupCount;
+      {/* Interactive Recharts island with fixed container height (CLS = 0) */}
+      <ChartBlockClient
+        chartType={block.chartType}
+        xAxisKey={block.xAxisKey}
+        xLabel={block.xLabel}
+        yLabel={block.yLabel}
+        series={block.series}
+        data={block.data}
+      />
+
+      {/* Zero-JS SSR accessible data table for search crawlers & screen readers */}
+      <table className="sr-only">
+        <caption>{block.title}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{block.xLabel || block.xAxisKey}</th>
+            {block.series.map((s) => (
+              <th key={s.key} scope="col">
+                {s.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {block.data.map((row, rIdx) => (
+            <tr key={rIdx}>
+              <td>{String(row[block.xAxisKey] ?? '')}</td>
+              {block.series.map((s) => (
+                <td key={s.key}>{String(row[s.key] ?? '')}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}
+
+function InlineSvgBlock({ block }: { block: Extract<ContentBlock, { type: 'inlineSvg' }> }) {
+  const sanitized = sanitizeInlineSvg(block.svgMarkup);
+  if (!sanitized) return null;
 
   return (
     <figure
       id={block.id}
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      {block.title && (
         <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-          {block.title}
+          <RichAcademicText text={block.title} />
         </p>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
-          {block.series.map((s, idx) => (
-            <span key={s.key} className="inline-flex items-center gap-1.5">
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-sm"
-                style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                aria-hidden="true"
-              />
-              <span>{s.label}</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-4 overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="w-full max-w-[660px] h-auto text-slate-500 dark:text-slate-400"
+      )}
+      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200/80 bg-white p-3 dark:border-slate-700 dark:bg-slate-100">
+        <div
           role="img"
-          aria-label={block.title}
-        >
-          {/* Y-axis gridlines */}
-          {Array.from({ length: ticks + 1 }, (_, i) => {
-            const val = (maxVal * i) / ticks;
-            const py = padT + innerH - (val / maxVal) * innerH;
-            return (
-              <g key={i}>
-                <line
-                  x1={padL}
-                  y1={py}
-                  x2={padL + innerW}
-                  y2={py}
-                  stroke="currentColor"
-                  strokeOpacity="0.16"
-                  strokeWidth="1"
-                />
-                <text
-                  x={padL - 8}
-                  y={py + 3}
-                  textAnchor="end"
-                  className="fill-current text-[10px] font-mono"
-                >
-                  {val >= 10 ? Math.round(val) : Number(val.toFixed(1))}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Baseline */}
-          <line
-            x1={padL}
-            y1={padT + innerH}
-            x2={padL + innerW}
-            y2={padT + innerH}
-            stroke="currentColor"
-            strokeOpacity="0.5"
-            strokeWidth="1.2"
-          />
-
-          {/* Bars or Lines */}
-          {block.chartType === 'bar' ? (
-            block.data.map((row, rIdx) => {
-              const gx = padL + rIdx * groupW;
-              const barGap = 4;
-              const usableW = Math.min(groupW * 0.72, 92);
-              const barW = Math.max(
-                10,
-                (usableW - barGap * (block.series.length - 1)) / Math.max(block.series.length, 1),
-              );
-              const startX = gx + (groupW - (barW * block.series.length + barGap * (block.series.length - 1))) / 2;
-
-              return (
-                <g key={rIdx}>
-                  {block.series.map((s, sIdx) => {
-                    const val = Number(row[s.key] ?? 0);
-                    const bh = (Math.max(val, 0) / maxVal) * innerH;
-                    const bx = startX + sIdx * (barW + barGap);
-                    const by = padT + innerH - bh;
-                    return (
-                      <g key={s.key}>
-                        <rect
-                          x={bx}
-                          y={by}
-                          width={barW}
-                          height={Math.max(bh, 1)}
-                          rx="3"
-                          fill={CHART_COLORS[sIdx % CHART_COLORS.length]}
-                        />
-                        <text
-                          x={bx + barW / 2}
-                          y={by - 4}
-                          textAnchor="middle"
-                          className="fill-slate-700 dark:fill-slate-200 text-[9px] font-mono font-semibold"
-                        >
-                          {Number(val.toFixed(1))}
-                        </text>
-                      </g>
-                    );
-                  })}
-                  <text
-                    x={gx + groupW / 2}
-                    y={padT + innerH + 18}
-                    textAnchor="middle"
-                    className="fill-slate-700 dark:fill-slate-300 text-[10px] font-medium"
-                  >
-                    {String(row[block.xAxisKey] ?? '').slice(0, 18)}
-                  </text>
-                </g>
-              );
-            })
-          ) : (
-            <>
-              {block.series.map((s, sIdx) => {
-                const pathD = block.data
-                  .map((row, rIdx) => {
-                    const cx = padL + (rIdx + 0.5) * groupW;
-                    const cy = padT + innerH - (Math.max(Number(row[s.key] ?? 0), 0) / maxVal) * innerH;
-                    return `${rIdx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${cy.toFixed(1)}`;
-                  })
-                  .join(' ');
-                return (
-                  <path
-                    key={s.key}
-                    d={pathD}
-                    fill="none"
-                    stroke={CHART_COLORS[sIdx % CHART_COLORS.length]}
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-              {block.data.map((row, rIdx) => (
-                <text
-                  key={rIdx}
-                  x={padL + (rIdx + 0.5) * groupW}
-                  y={padT + innerH + 18}
-                  textAnchor="middle"
-                  className="fill-slate-700 dark:fill-slate-300 text-[10px] font-medium"
-                >
-                  {String(row[block.xAxisKey] ?? '').slice(0, 18)}
-                </text>
-              ))}
-            </>
-          )}
-
-          {block.xLabel && (
-            <text
-              x={padL + innerW / 2}
-              y={height - 8}
-              textAnchor="middle"
-              className="fill-current text-[11px] font-medium"
-            >
-              {block.xLabel}
-            </text>
-          )}
-          {block.yLabel && (
-            <text
-              x={14}
-              y={padT + innerH / 2}
-              textAnchor="middle"
-              transform={`rotate(-90 14 ${padT + innerH / 2})`}
-              className="fill-current text-[11px] font-medium"
-            >
-              {block.yLabel}
-            </text>
-          )}
-        </svg>
+          aria-label={block.title || 'Scientific diagram'}
+          className="mx-auto flex items-center justify-center [&_svg]:max-w-full [&_svg]:h-auto"
+          style={{
+            maxWidth: `${Math.min(Math.max(sanitized.width, 220), 680)}px`,
+            aspectRatio: `${sanitized.width} / ${sanitized.height}`,
+          }}
+          dangerouslySetInnerHTML={{ __html: sanitized.markup }}
+        />
       </div>
+      {block.caption && (
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+          <RichAcademicText text={block.caption} />
+        </figcaption>
+      )}
     </figure>
   );
 }
@@ -897,7 +846,7 @@ function ProcessFlowBlock({ block }: { block: Extract<ContentBlock, { type: 'flo
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
       <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-        {block.title}
+        <RichAcademicText text={block.title} />
       </p>
       <ol className="mt-4 space-y-2.5">
         {block.steps.map((step, idx) => (
@@ -905,18 +854,18 @@ function ProcessFlowBlock({ block }: { block: Extract<ContentBlock, { type: 'flo
             <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-display text-sm font-semibold text-indigo-700 dark:text-indigo-300">
-                  {step.label}
+                  <RichAcademicText text={step.label} />
                 </span>
                 {step.condition && (
-                  <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
-                    {step.condition}
+                  <span className="font-mono-num text-[11px] text-slate-600 dark:text-slate-300">
+                    <RichAcademicText text={step.condition} />
                   </span>
                 )}
               </div>
               {step.detail && (
-                <p className="mt-1 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                  <RichAcademicText text={step.detail} />
-                </p>
+                <div className="mt-1 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                  <RichAcademicText text={step.detail} asBlock />
+                </div>
               )}
             </div>
             {idx < block.steps.length - 1 && (
@@ -931,101 +880,8 @@ function ProcessFlowBlock({ block }: { block: Extract<ContentBlock, { type: 'flo
   );
 }
 
-interface ParsedMermaidGraph {
-  nodes: Map<string, string>;
-  edges: Array<{ from: string; to: string; label?: string }>;
-}
-
-function parseMermaidFlowchart(src: string): ParsedMermaidGraph {
-  const nodes = new Map<string, string>();
-  const edges: Array<{ from: string; to: string; label?: string }> = [];
-
-  const extractNode = (token: string): string => {
-    const clean = token.trim();
-    const match = clean.match(/^([A-Za-z0-9_-]+)\s*(?:\["([^"]+)"\]|\[([^\]]+)\]|\("([^"]+)"\)|\(([^)]+)\)|\{"([^"]+)"\}|\{([^}]+)\})?$/);
-    if (!match) return clean.replace(/[^A-Za-z0-9_-]/g, '');
-    const id = match[1];
-    const label = match[2] ?? match[3] ?? match[4] ?? match[5] ?? match[6] ?? match[7];
-    if (label) {
-      nodes.set(id, label.replace(/<br\s*\/?>/gi, ' · ').trim());
-    } else if (!nodes.has(id)) {
-      nodes.set(id, id);
-    }
-    return id;
-  };
-
-  for (const rawLine of src.split('\n')) {
-    const line = rawLine.trim();
-    if (
-      !line ||
-      line.startsWith('flowchart') ||
-      line.startsWith('graph ') ||
-      line.startsWith('%%') ||
-      line.startsWith('style ') ||
-      line.startsWith('classDef ') ||
-      line.startsWith('subgraph') ||
-      line === 'end'
-    ) {
-      continue;
-    }
-
-    const edgeMatch = line.match(/^(.+?)\s*--(?:>|\|([^|]+)\|->|->)\s*(.+)$/);
-    if (edgeMatch) {
-      const fromId = extractNode(edgeMatch[1]);
-      const label = edgeMatch[2]?.trim();
-      const toId = extractNode(edgeMatch[3]);
-      if (fromId && toId) {
-        edges.push({ from: fromId, to: toId, label });
-      }
-    } else {
-      extractNode(line);
-    }
-  }
-
-  return { nodes, edges };
-}
-
 function MermaidDiagramBlock({ block }: { block: Extract<ContentBlock, { type: 'mermaid' }> }) {
   const parsed = parseMermaidFlowchart(block.data);
-  const childrenMap = new Map<string, Array<{ to: string; label?: string }>>();
-  const incomingCount = new Map<string, number>();
-
-  for (const id of parsed.nodes.keys()) {
-    incomingCount.set(id, 0);
-  }
-  for (const e of parsed.edges) {
-    const list = childrenMap.get(e.from) ?? [];
-    list.push({ to: e.to, label: e.label });
-    childrenMap.set(e.from, list);
-    incomingCount.set(e.to, (incomingCount.get(e.to) ?? 0) + 1);
-  }
-
-  const roots = Array.from(parsed.nodes.keys()).filter((id) => (incomingCount.get(id) ?? 0) === 0);
-  const primaryRoot = roots[0] ?? Array.from(parsed.nodes.keys())[0];
-
-  // Build BFS layers for clean structured concept map rendering
-  const layers: Array<Array<{ id: string; label: string; parentLabel?: string }>> = [];
-  const visited = new Set<string>();
-  if (primaryRoot) {
-    let queue: Array<{ id: string; parentLabel?: string }> = roots.map((r) => ({ id: r }));
-    while (queue.length > 0 && layers.length < 5) {
-      const currentLayer: Array<{ id: string; label: string; parentLabel?: string }> = [];
-      const nextQueue: Array<{ id: string; parentLabel?: string }> = [];
-      for (const item of queue) {
-        if (visited.has(item.id)) continue;
-        visited.add(item.id);
-        const label = parsed.nodes.get(item.id) ?? item.id;
-        currentLayer.push({ id: item.id, label, parentLabel: item.parentLabel });
-        for (const child of childrenMap.get(item.id) ?? []) {
-          if (!visited.has(child.to)) {
-            nextQueue.push({ id: child.to, parentLabel: child.label ?? label });
-          }
-        }
-      }
-      if (currentLayer.length > 0) layers.push(currentLayer);
-      queue = nextQueue;
-    }
-  }
 
   return (
     <figure
@@ -1033,55 +889,14 @@ function MermaidDiagramBlock({ block }: { block: Extract<ContentBlock, { type: '
       className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
       <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
-        {block.title}
+        <RichAcademicText text={block.title} />
       </p>
 
-      {layers.length > 0 ? (
-        <div className="mt-4 space-y-3 rounded-lg border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
-          {layers.map((layer, lIdx) => (
-            <div key={lIdx} className="space-y-2">
-              {lIdx > 0 && (
-                <div className="flex justify-center text-slate-400" aria-hidden="true">
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </div>
-              )}
-              <div
-                className={`grid gap-2.5 ${
-                  layer.length === 1
-                    ? 'grid-cols-1 max-w-md mx-auto'
-                    : layer.length === 2
-                      ? 'grid-cols-1 sm:grid-cols-2'
-                      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-                }`}
-              >
-                {layer.map((node) => (
-                  <div
-                    key={node.id}
-                    className={`rounded-lg border px-3 py-2.5 text-center ${
-                      lIdx === 0
-                        ? 'border-indigo-300 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500 dark:text-slate-950'
-                        : lIdx === 1
-                          ? 'border-indigo-200 bg-indigo-50/80 text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-100'
-                          : 'border-slate-200 bg-white text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
-                    }`}
-                  >
-                    {lIdx >= 2 && node.parentLabel && (
-                      <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate mb-0.5">
-                        {node.parentLabel}
-                      </p>
-                    )}
-                    <p className="text-xs font-semibold leading-snug">{node.label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-          {block.data}
-        </pre>
-      )}
+      <MermaidBlockClient
+        data={block.data}
+        title={block.title}
+        fallbackLayers={parsed.layers}
+      />
 
       {block.caption && (
         <figcaption className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">

@@ -11,6 +11,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
+import { formatHumanDuration } from '@/lib/quiz/analytics';
 import type { MediumId } from '@/lib/types/curriculum';
 
 export function StudyProgressHub({ medium }: { medium: MediumId }) {
@@ -212,8 +213,9 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                  <th className="py-1.5 pr-3 font-semibold">Chapter</th>
+                  <th className="py-1.5 pr-3 font-semibold">Quiz / Chapter</th>
                   <th className="py-1.5 px-2 font-semibold">Tier</th>
+                  <th className="py-1.5 px-2 font-semibold text-right">Time</th>
                   <th className="py-1.5 px-2 font-semibold text-right">Score</th>
                   <th className="py-1.5 pl-2 font-semibold text-right">Acc.</th>
                 </tr>
@@ -222,10 +224,20 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
                 {quizAttempts.map((att) => (
                   <tr key={att.id}>
                     <td className="py-2 pr-3 font-medium text-slate-900 dark:text-slate-100">
-                      {att.chapterTitle}
+                      <span className="block">{att.quizTitle || att.chapterTitle}</span>
+                      {att.quizTitle && att.chapterTitle && att.quizTitle !== att.chapterTitle && (
+                        <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                          {att.chapterTitle}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 px-2 capitalize text-slate-600 dark:text-slate-300">
                       {att.tier}
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono-num text-slate-600 dark:text-slate-300">
+                      {typeof att.durationSeconds === 'number'
+                        ? formatHumanDuration(att.durationSeconds)
+                        : '—'}
                     </td>
                     <td className="py-2 px-2 text-right font-mono-num text-slate-700 dark:text-slate-200">
                       {att.score}/{att.total}

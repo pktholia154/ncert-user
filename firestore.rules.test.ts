@@ -155,13 +155,26 @@ test('Dirty Dozen #9: Terminal quiz attempt update tampering is rejected', () =>
   const attempt = {
     userId: 'u1',
     chapterKey: 'en_class-10_mathematics_quadratic-equations',
+    quizId: 'quiz_1',
+    quizTitle: 'Quiz 1: Foundation',
     tier: 'board',
-    score: 5,
+    score: 4,
     total: 5,
-    accuracyPercent: 100,
+    wrongCount: 1,
+    skippedCount: 0,
+    durationSeconds: 120,
+    accuracyPercent: 80,
     status: 'completed',
     createdAt: 'server',
   };
   assert.equal(validateQuizAttemptPayload(attempt, 'u1', 'u1', 'att_1', true, true, true).valid, false);
   assert.equal(validateQuizAttemptPayload(attempt, 'u1', 'u1', 'att_1', true, true, false).valid, true);
+  assert.equal(
+    validateQuizAttemptPayload({ ...attempt, durationSeconds: 999999 }, 'u1', 'u1', 'att_1', true, true, false).valid,
+    false,
+  );
+  assert.equal(
+    validateQuizAttemptPayload({ ...attempt, quizId: 'bad/id' }, 'u1', 'u1', 'att_1', true, true, false).valid,
+    false,
+  );
 });

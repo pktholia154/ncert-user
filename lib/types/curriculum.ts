@@ -117,7 +117,7 @@ export type ContentBlock =
   | {
       id: string;
       type: 'heading';
-      level: 2 | 3;
+      level: 2 | 3 | 4;
       text: string;
     }
   | {
@@ -140,7 +140,7 @@ export type ContentBlock =
   | {
       id: string;
       type: 'callout';
-      variant: 'exam_trap' | 'tip' | 'note' | 'warning' | 'activity';
+      variant: 'exam_trap' | 'tip' | 'note' | 'warning' | 'activity' | 'theorem' | 'example';
       title: string;
       text: string;
     }
@@ -148,12 +148,23 @@ export type ContentBlock =
       id: string;
       type: 'chart';
       title: string;
-      chartType: 'bar' | 'line';
+      chartType: 'bar' | 'line' | 'area' | 'scatter';
       xAxisKey: string;
       xLabel: string;
       yLabel: string;
       series: Array<{ key: string; label: string }>;
       data: Array<Record<string, string | number>>;
+    }
+  | {
+      id: string;
+      type: 'plot';
+      title: string;
+      caption?: string;
+      xDomain: [number, number];
+      yDomain: [number, number];
+      xLabel?: string;
+      yLabel?: string;
+      expressions: Array<{ fn: string; label?: string; color?: string }>;
     }
   | {
       id: string;
@@ -174,6 +185,21 @@ export type ContentBlock =
       title: string;
       caption?: string;
       svgMarkup: string;
+    }
+  | {
+      id: string;
+      type: 'smiles';
+      title: string;
+      caption?: string;
+      data: string;
+    }
+  | {
+      id: string;
+      type: 'html5';
+      title: string;
+      caption?: string;
+      height: number;
+      data: string;
     }
   | {
       id: string;
@@ -292,6 +318,7 @@ export type ContentBlock =
       type: 'comparisonTable';
       title: string;
       headers: string[];
+      headerRows?: string[][];
       rows: string[][];
     };
 
@@ -464,9 +491,14 @@ export interface QuizAttemptRecord {
   id: string;
   chapterKey: string;
   chapterTitle: string;
+  quizId?: string;
+  quizTitle?: string;
   tier: QuizTierId;
   score: number;
   total: number;
+  wrongCount?: number;
+  skippedCount?: number;
+  durationSeconds?: number;
   accuracyPercent: number;
   createdAtIso: string;
 }
