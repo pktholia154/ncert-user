@@ -31,6 +31,7 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
               ) : (
                 <Link
                   href={item.href}
+                  prefetch={item.href === '/en' || item.href === '/hi' ? false : undefined}
                   className="hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors whitespace-nowrap"
                 >
                   {item.name}

@@ -29,6 +29,8 @@ export default function robots(): MetadataRoute.Robots {
     '/checkout',
     '/search',
     '/*/progress',
+    '/*/profile',
+    '/*/saved',
     '/*?tier=*',
     '/*?sort=*',
     '/*?filter=*',

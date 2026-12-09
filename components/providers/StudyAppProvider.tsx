@@ -12,12 +12,16 @@ import React, {
 } from 'react';
 import type { User } from 'firebase/auth';
 import { sanitizeFirestoreId } from '@/lib/firebase/validation';
+import { toLocalDateKey } from '@/lib/study/analytics';
 import type {
+  BookmarkPriority,
   BookmarkRecord,
+  ChapterReadingStatus,
   MediumId,
   ModuleSlug,
   QuizAttemptRecord,
   QuizTierId,
+  StudyGoalSettings,
   StudyProgressRecord,
 } from '@/lib/types/curriculum';
 
@@ -27,6 +31,15 @@ const STORAGE_KEYS = {
   bookmarks: 'ncert_plus_bookmarks_v1',
   attempts: 'ncert_plus_attempts_v1',
   authSession: 'ncert_plus_auth_session_v1',
+  bookmarkPriorities: 'ncert_plus_bookmark_priorities_v1',
+  bookmarkNotes: 'ncert_plus_bookmark_notes_v1',
+  studyGoal: 'ncert_plus_study_goal_v1',
+  activityDates: 'ncert_plus_activity_dates_v1',
+};
+
+const DEFAULT_STUDY_GOAL: StudyGoalSettings = {
+  dailyTarget: 2,
+  focusClassSlug: 'all',
 };
 
 type ThemeMode = 'light' | 'dark';
@@ -49,7 +62,12 @@ interface StudyContextValue {
   progressList: StudyProgressRecord[];
   latestReading: StudyProgressRecord | null;
   bookmarks: BookmarkRecord[];
+  bookmarkPriorities: Record<string, BookmarkPriority>;
+  bookmarkNotes: Record<string, string>;
+  studyGoal: StudyGoalSettings;
+  activityDates: string[];
   quizAttempts: QuizAttemptRecord[];
+  getChapterReadingStatus: (chapterKey: string) => ChapterReadingStatus;
   recordChapterVisit: (entry: Omit<StudyProgressRecord, 'updatedAtIso'>) => Promise<void>;
   toggleChapterComplete: (entry: Omit<StudyProgressRecord, 'updatedAtIso'>) => Promise<void>;
   toggleBookmark: (item: {
@@ -60,6 +78,9 @@ interface StudyContextValue {
     className: string;
   }) => Promise<void>;
   isBookmarked: (chapterKey: string) => boolean;
+  setBookmarkPriority: (chapterKey: string, priority: BookmarkPriority) => void;
+  setBookmarkNote: (chapterKey: string, note: string) => void;
+  updateStudyGoal: (patch: Partial<StudyGoalSettings>) => void;
   recordQuizAttempt: (attempt: {
     chapterKey: string;
     chapterTitle: string;
@@ -149,10 +170,16 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
 
   const [progressList, setProgressList] = useState<StudyProgressRecord[]>([]);
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>([]);
+  const [bookmarkPriorities, setBookmarkPriorities] = useState<Record<string, BookmarkPriority>>({});
+  const [bookmarkNotes, setBookmarkNotes] = useState<Record<string, string>>({});
+  const [studyGoal, setStudyGoal] = useState<StudyGoalSettings>(DEFAULT_STUDY_GOAL);
+  const [activityDates, setActivityDates] = useState<string[]>([]);
   const [quizAttempts, setQuizAttempts] = useState<QuizAttemptRecord[]>([]);
 
   const firebasePromiseRef = useRef<Promise<FirebaseRuntimeModules> | null>(null);
   const authListenerAttachedRef = useRef(false);
+  const userProfileReadyRef = useRef<{ uid: string; promise: Promise<boolean> } | null>(null);
+  const progressWriteQueueRef = useRef<Map<string, Promise<void>>>(new Map());
   const unsubRef = useRef<{
     auth: (() => void) | null;
     progress: (() => void) | null;
@@ -177,6 +204,70 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
+   * Ensures the parent `users/{uid}` document exists (Master Gate prerequisite in firestore.rules)
+   * using a per-uid memoized promise so concurrent subcollection writes never race ahead of it.
+   */
+  const ensureUserProfileDoc = useCallback(
+    (targetUser: User): Promise<boolean> => {
+      if (userProfileReadyRef.current?.uid === targetUser.uid) {
+        return userProfileReadyRef.current.promise;
+      }
+
+      const promise = (async () => {
+        try {
+          const { fsMod, clientMod } = await loadFirebaseModules();
+          const db = clientMod.getAppletDb();
+          const userDocRef = fsMod.doc(db, 'users', targetUser.uid);
+          const snap = await fsMod.getDoc(userDocRef);
+          if (!snap.exists()) {
+            const safeDisplayName =
+              (targetUser.displayName || targetUser.email?.split('@')[0] || 'Student')
+                .trim()
+                .slice(0, 120) || 'Student';
+            const profilePayload: Record<string, unknown> = {
+              uid: targetUser.uid,
+              displayName: safeDisplayName,
+              preferredMedium: 'en',
+              createdAt: fsMod.serverTimestamp(),
+              updatedAt: fsMod.serverTimestamp(),
+            };
+            if (targetUser.email && targetUser.email.trim()) {
+              profilePayload.email = targetUser.email.trim().slice(0, 180);
+            }
+            try {
+              await fsMod.setDoc(userDocRef, profilePayload);
+            } catch (createErr) {
+              // If another tab created the profile concurrently, verify it now exists
+              const verifySnap = await fsMod.getDoc(userDocRef);
+              if (!verifySnap.exists()) {
+                throw createErr;
+              }
+            }
+          }
+          return true;
+        } catch (err) {
+          userProfileReadyRef.current = null;
+          try {
+            const { clientMod } = await loadFirebaseModules();
+            clientMod.handleFirestoreError(
+              err,
+              clientMod.OperationType.WRITE,
+              `users/${targetUser.uid}`,
+            );
+          } catch {
+            // Non-fatal fallback to offline persistence
+          }
+          return false;
+        }
+      })();
+
+      userProfileReadyRef.current = { uid: targetUser.uid, promise };
+      return promise;
+    },
+    [loadFirebaseModules],
+  );
+
+  /**
    * Lazily initializes Firebase Auth + provisioned Applet Firestore DB
    * ONLY when a user explicitly signs in or returns with an active session hint.
    * Anonymous visitors and search/AI crawlers incur zero Firebase XHRs or auth iframes.
@@ -194,9 +285,6 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     void clientMod.testFirestoreConnection();
 
     unsubRef.current.auth = authMod.onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-
       // Clean up prior authenticated user listeners
       unsubRef.current.progress?.();
       unsubRef.current.bookmarks?.();
@@ -206,39 +294,23 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       unsubRef.current.attempts = null;
 
       if (!nextUser) {
+        userProfileReadyRef.current = null;
+        setUser(null);
+        setAuthReady(true);
         safeRemoveLocal(STORAGE_KEYS.authSession);
         return;
       }
 
       safeWriteLocal(STORAGE_KEYS.authSession, '1');
 
-      const db = clientMod.getAppletDb();
-      const userDocRef = fsMod.doc(db, 'users', nextUser.uid);
+      // Ensure parent UserProfile document exists BEFORE exposing authenticated user state
+      // so subcollection writes (`progress`, `bookmarks`, `quiz_attempts`) always satisfy Master Gate.
+      await ensureUserProfileDoc(nextUser);
 
-      // Ensure parent UserProfile document exists (Master Gate prerequisite)
-      try {
-        const snap = await fsMod.getDoc(userDocRef);
-        if (!snap.exists()) {
-          await fsMod.setDoc(userDocRef, {
-            uid: nextUser.uid,
-            displayName: (nextUser.displayName || 'Student').slice(0, 120),
-            email: (nextUser.email || '').slice(0, 180),
-            preferredMedium: 'en',
-            createdAt: fsMod.serverTimestamp(),
-            updatedAt: fsMod.serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        try {
-          clientMod.handleFirestoreError(
-            err,
-            clientMod.OperationType.WRITE,
-            `users/${nextUser.uid}`,
-          );
-        } catch {
-          // Non-fatal fallback to offline persistence
-        }
-      }
+      setUser(nextUser);
+      setAuthReady(true);
+
+      const db = clientMod.getAppletDb();
 
       // Attach bounded live listeners ONLY to the provisioned applet DB when authenticated
       const progressPath = `users/${nextUser.uid}/progress`;
@@ -294,15 +366,19 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
           fsMod.limit(50),
         ),
         (snap) => {
+          const existingLocal = safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []);
+          const localMetaByKey = new Map(existingLocal.map((b) => [b.chapterKey, b]));
           const items: BookmarkRecord[] = snap.docs.map((d) => {
             const data = d.data();
+            const key = String(data.chapterKey ?? d.id);
+            const prev = localMetaByKey.get(key);
             return {
               id: d.id,
-              chapterKey: String(data.chapterKey ?? d.id),
+              chapterKey: key,
               title: String(data.title ?? ''),
               href: String(data.href ?? '/en'),
-              subjectName: '',
-              className: '',
+              subjectName: prev?.subjectName || '',
+              className: prev?.className || '',
               createdAtIso:
                 data.createdAt && typeof data.createdAt.toDate === 'function'
                   ? data.createdAt.toDate().toISOString()
@@ -369,7 +445,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     });
 
     return mods;
-  }, [loadFirebaseModules]);
+  }, [loadFirebaseModules, ensureUserProfileDoc]);
 
   // 1. Hydrate theme, offline study state, strip marketing params, and restore session ONLY if previously signed in
   useEffect(() => {
@@ -387,6 +463,12 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       setTheme(initial);
       setProgressList(safeReadLocal<StudyProgressRecord[]>(STORAGE_KEYS.progress, []));
       setBookmarks(safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []));
+      setBookmarkPriorities(
+        safeReadLocal<Record<string, BookmarkPriority>>(STORAGE_KEYS.bookmarkPriorities, {}),
+      );
+      setBookmarkNotes(safeReadLocal<Record<string, string>>(STORAGE_KEYS.bookmarkNotes, {}));
+      setStudyGoal(safeReadLocal<StudyGoalSettings>(STORAGE_KEYS.studyGoal, DEFAULT_STUDY_GOAL));
+      setActivityDates(safeReadLocal<string[]>(STORAGE_KEYS.activityDates, []));
       setQuizAttempts(safeReadLocal<QuizAttemptRecord[]>(STORAGE_KEYS.attempts, []));
       if (!hasPriorAuthSession) {
         setAuthReady(true);
@@ -483,14 +565,25 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loadFirebaseModules]);
 
+  const logActivityToday = useCallback(() => {
+    const todayKey = toLocalDateKey(new Date());
+    if (!todayKey) return;
+    setActivityDates((prev) => {
+      const updated = [todayKey, ...prev.slice(0, 119)];
+      safeWriteLocal(STORAGE_KEYS.activityDates, updated);
+      return updated;
+    });
+  }, []);
+
   const upsertProgress = useCallback(
     async (entry: Omit<StudyProgressRecord, 'updatedAtIso'>) => {
       const nowIso = new Date().toISOString();
       const fullRecord: StudyProgressRecord = { ...entry, updatedAtIso: nowIso };
+      logActivityToday();
 
       setProgressList((prev) => {
         const filtered = prev.filter((p) => p.chapterKey !== entry.chapterKey);
-        const updated = [fullRecord, ...filtered].slice(0, 40);
+        const updated = [fullRecord, ...filtered].slice(0, 50);
         safeWriteLocal(STORAGE_KEYS.progress, updated);
         return updated;
       });
@@ -498,49 +591,78 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       if (!user) return;
       const safeKey = sanitizeFirestoreId(entry.chapterKey);
       const docPath = `users/${user.uid}/progress/${safeKey}`;
-      try {
-        const { fsMod, clientMod } = await loadFirebaseModules();
-        const db = clientMod.getAppletDb();
-        const ref = fsMod.doc(db, 'users', user.uid, 'progress', safeKey);
-        const existingSnap = await fsMod.getDoc(ref);
-        if (existingSnap.exists()) {
-          await fsMod.setDoc(
-            ref,
-            {
+      const queueKey = `${user.uid}:${safeKey}`;
+
+      // Serialize writes per chapterKey so React StrictMode double-effects or rapid tab switches
+      // never race two concurrent `create` calls (where the 2nd hits `allow update` with createdAt).
+      const prevTask = progressWriteQueueRef.current.get(queueKey) ?? Promise.resolve();
+      const currentTask = prevTask
+        .catch(() => undefined)
+        .then(async () => {
+          const profileReady = await ensureUserProfileDoc(user);
+          if (!profileReady) return;
+
+          try {
+            const { fsMod, clientMod } = await loadFirebaseModules();
+            const db = clientMod.getAppletDb();
+            const ref = fsMod.doc(db, 'users', user.uid, 'progress', safeKey);
+            const safeTitle =
+              (entry.chapterTitle || 'NCERT Chapter').trim().slice(0, 180) || 'NCERT Chapter';
+            const safePercent = Math.min(100, Math.max(0, Math.round(entry.percentComplete)));
+            const safeCompleted = Boolean(entry.completed);
+
+            const updatePayload = {
               lastModule: entry.lastModule,
-              percentComplete: Math.min(100, Math.max(0, Math.round(entry.percentComplete))),
-              completed: Boolean(entry.completed),
-              chapterTitle: entry.chapterTitle.slice(0, 180),
+              percentComplete: safePercent,
+              completed: safeCompleted,
+              chapterTitle: safeTitle,
               updatedAt: fsMod.serverTimestamp(),
-            },
-            { merge: true },
-          );
-        } else {
-          await fsMod.setDoc(ref, {
-            userId: user.uid,
-            chapterKey: safeKey,
-            medium: entry.medium,
-            classSlug: entry.classSlug.slice(0, 64),
-            subjectSlug: entry.subjectSlug.slice(0, 64),
-            chapterSlug: entry.chapterSlug.slice(0, 128),
-            chapterTitle: entry.chapterTitle.slice(0, 180),
-            lastModule: entry.lastModule,
-            percentComplete: Math.min(100, Math.max(0, Math.round(entry.percentComplete))),
-            completed: Boolean(entry.completed),
-            createdAt: fsMod.serverTimestamp(),
-            updatedAt: fsMod.serverTimestamp(),
-          });
-        }
-      } catch (err) {
-        try {
-          const { clientMod } = await loadFirebaseModules();
-          clientMod.handleFirestoreError(err, clientMod.OperationType.WRITE, docPath);
-        } catch {
-          // Offline progress already saved locally
-        }
-      }
+            };
+
+            const existingSnap = await fsMod.getDoc(ref);
+            if (existingSnap.exists()) {
+              await fsMod.updateDoc(ref, updatePayload);
+            } else {
+              try {
+                await fsMod.setDoc(ref, {
+                  userId: user.uid,
+                  chapterKey: safeKey,
+                  medium: entry.medium === 'hi' ? 'hi' : 'en',
+                  classSlug: (entry.classSlug || 'class').trim().slice(0, 64) || 'class',
+                  subjectSlug: (entry.subjectSlug || 'subject').trim().slice(0, 64) || 'subject',
+                  chapterSlug: (entry.chapterSlug || safeKey).trim().slice(0, 128) || safeKey,
+                  chapterTitle: safeTitle,
+                  lastModule: entry.lastModule,
+                  percentComplete: safePercent,
+                  completed: safeCompleted,
+                  createdAt: fsMod.serverTimestamp(),
+                  updatedAt: fsMod.serverTimestamp(),
+                });
+              } catch (createErr) {
+                // If the document already existed on the server (e.g., created from another tab
+                // or stale cache), update ONLY the 5 rule-allowed mutable fields.
+                const errCode = (createErr as { code?: string })?.code;
+                if (errCode === 'permission-denied') {
+                  await fsMod.updateDoc(ref, updatePayload);
+                } else {
+                  throw createErr;
+                }
+              }
+            }
+          } catch (err) {
+            try {
+              const { clientMod } = await loadFirebaseModules();
+              clientMod.handleFirestoreError(err, clientMod.OperationType.WRITE, docPath);
+            } catch {
+              // Offline progress already saved locally
+            }
+          }
+        });
+
+      progressWriteQueueRef.current.set(queueKey, currentTask);
+      await currentTask;
     },
-    [user, loadFirebaseModules],
+    [user, loadFirebaseModules, ensureUserProfileDoc, logActivityToday],
   );
 
   const recordChapterVisit = useCallback(
@@ -619,17 +741,20 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         if (user) {
           const path = `users/${user.uid}/bookmarks/${safeId}`;
           try {
+            const profileReady = await ensureUserProfileDoc(user);
+            if (!profileReady) return;
             const { fsMod, clientMod } = await loadFirebaseModules();
-            await fsMod.setDoc(
-              fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId),
-              {
+            const bmRef = fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId);
+            const existingBm = await fsMod.getDoc(bmRef);
+            if (!existingBm.exists()) {
+              await fsMod.setDoc(bmRef, {
                 userId: user.uid,
                 chapterKey: safeId,
-                title: item.title.slice(0, 180),
-                href: item.href.slice(0, 256),
+                title: (item.title || 'NCERT Chapter').trim().slice(0, 180) || 'NCERT Chapter',
+                href: (item.href || '/en').trim().slice(0, 256) || '/en',
                 createdAt: fsMod.serverTimestamp(),
-              },
-            );
+              });
+            }
           } catch (err) {
             try {
               const { clientMod } = await loadFirebaseModules();
@@ -641,8 +766,47 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [bookmarks, user, loadFirebaseModules],
+    [bookmarks, user, loadFirebaseModules, ensureUserProfileDoc],
   );
+
+  const setBookmarkPriority = useCallback((chapterKey: string, priority: BookmarkPriority) => {
+    setBookmarkPriorities((prev) => {
+      const next = { ...prev, [chapterKey]: priority };
+      safeWriteLocal(STORAGE_KEYS.bookmarkPriorities, next);
+      return next;
+    });
+  }, []);
+
+  const setBookmarkNote = useCallback((chapterKey: string, note: string) => {
+    const trimmed = note.slice(0, 220);
+    setBookmarkNotes((prev) => {
+      const next = { ...prev };
+      if (trimmed.trim()) {
+        next[chapterKey] = trimmed;
+      } else {
+        delete next[chapterKey];
+      }
+      safeWriteLocal(STORAGE_KEYS.bookmarkNotes, next);
+      return next;
+    });
+  }, []);
+
+  const updateStudyGoal = useCallback((patch: Partial<StudyGoalSettings>) => {
+    setStudyGoal((prev) => {
+      const next: StudyGoalSettings = {
+        dailyTarget:
+          typeof patch.dailyTarget === 'number'
+            ? Math.max(1, Math.min(10, Math.round(patch.dailyTarget)))
+            : prev.dailyTarget,
+        focusClassSlug:
+          typeof patch.focusClassSlug === 'string' && patch.focusClassSlug.trim()
+            ? patch.focusClassSlug
+            : prev.focusClassSlug,
+      };
+      safeWriteLocal(STORAGE_KEYS.studyGoal, next);
+      return next;
+    });
+  }, []);
 
   const recordQuizAttempt = useCallback(
     async (attempt: {
@@ -686,6 +850,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         durationSeconds: safeDuration,
         createdAtIso: new Date().toISOString(),
       };
+      logActivityToday();
       setQuizAttempts((prev) => {
         const next = [localRecord, ...prev].slice(0, 50);
         safeWriteLocal(STORAGE_KEYS.attempts, next);
@@ -695,6 +860,8 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       if (!user) return;
       const path = `users/${user.uid}/quiz_attempts/${attemptId}`;
       try {
+        const profileReady = await ensureUserProfileDoc(user);
+        if (!profileReady) return;
         const { fsMod, clientMod } = await loadFirebaseModules();
         const payload: Record<string, unknown> = {
           userId: user.uid,
@@ -735,10 +902,41 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [user, loadFirebaseModules],
+    [user, loadFirebaseModules, ensureUserProfileDoc, logActivityToday],
   );
 
   const latestReading = progressList[0] ?? null;
+
+  const progressMap = useMemo(() => {
+    const map = new Map<string, { record: StudyProgressRecord; rank: number }>();
+    progressList.forEach((rec, idx) => {
+      map.set(rec.chapterKey, { record: rec, rank: idx });
+    });
+    return map;
+  }, [progressList]);
+
+  const getChapterReadingStatus = useCallback(
+    (chapterKey: string): ChapterReadingStatus => {
+      const hit = progressMap.get(chapterKey);
+      if (!hit) {
+        return {
+          status: 'none',
+          isCurrent: false,
+          isRecent: false,
+          percentComplete: 0,
+        };
+      }
+      return {
+        status: hit.record.completed ? 'completed' : 'reading',
+        isCurrent: hit.rank === 0,
+        isRecent: hit.rank < 8,
+        percentComplete: hit.record.percentComplete,
+        lastModule: hit.record.lastModule,
+        updatedAtIso: hit.record.updatedAtIso,
+      };
+    },
+    [progressMap],
+  );
 
   const value = useMemo<StudyContextValue>(
     () => ({
@@ -753,11 +951,19 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       progressList,
       latestReading,
       bookmarks,
+      bookmarkPriorities,
+      bookmarkNotes,
+      studyGoal,
+      activityDates,
       quizAttempts,
+      getChapterReadingStatus,
       recordChapterVisit,
       toggleChapterComplete,
       toggleBookmark,
       isBookmarked,
+      setBookmarkPriority,
+      setBookmarkNote,
+      updateStudyGoal,
       recordQuizAttempt,
     }),
     [
@@ -772,11 +978,19 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       progressList,
       latestReading,
       bookmarks,
+      bookmarkPriorities,
+      bookmarkNotes,
+      studyGoal,
+      activityDates,
       quizAttempts,
+      getChapterReadingStatus,
       recordChapterVisit,
       toggleChapterComplete,
       toggleBookmark,
       isBookmarked,
+      setBookmarkPriority,
+      setBookmarkNote,
+      updateStudyGoal,
       recordQuizAttempt,
     ],
   );

@@ -69,16 +69,18 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(targetUrl, 301);
   }
 
-  // 2. Single-hop 301 mirror-domain lock + URL normalization
+  // 2. Single-hop 301/308 mirror-domain lock + URL normalization + root `/en` canonicalization
   //    (www.ncert-ed.com / *.web.app / *.firebaseapp.com -> https://ncert-ed.com,
-  //     lowercase path, strip trailing slash, strip ?page=1)
+  //     `/` -> `/en`, lowercase path, strip trailing slash, strip ?page=1)
   const isMirrorHost = MIRROR_HOSTS.has(effectiveHost);
+  const isRootPath = pathname === '/';
   const hasUppercase = /[A-Z]/.test(pathname);
   const hasTrailingSlash = pathname.length > 1 && pathname.endsWith('/');
   const hasPageOne = searchParams.get('page') === '1';
 
-  if (isMirrorHost || hasUppercase || hasTrailingSlash || hasPageOne) {
+  if (isMirrorHost || isRootPath || hasUppercase || hasTrailingSlash || hasPageOne) {
     const normalizedPath = (hasTrailingSlash ? pathname.slice(0, -1) : pathname).toLowerCase();
+    const targetPath = normalizedPath === '/' ? '/en' : normalizedPath;
     const cleanedParams = new URLSearchParams(searchParams);
     if (hasPageOne) {
       cleanedParams.delete('page');
@@ -86,45 +88,42 @@ export function middleware(request: NextRequest) {
     const queryString = cleanedParams.toString();
 
     if (isMirrorHost) {
-      const targetPath = normalizedPath === '/' ? '/en' : normalizedPath;
       const destination = `https://${CANONICAL_HOST}${targetPath}${queryString ? `?${queryString}` : ''}`;
       return NextResponse.redirect(destination, 301);
     }
 
     const normalizedUrl = request.nextUrl.clone();
-    normalizedUrl.pathname = normalizedPath;
+    normalizedUrl.pathname = targetPath;
     if (hasPageOne) {
       normalizedUrl.searchParams.delete('page');
     }
-    return NextResponse.redirect(normalizedUrl, 301);
+    const redirectResponse = NextResponse.redirect(normalizedUrl, 308);
+    redirectResponse.headers.set('Cache-Control', 'public, max-age=0, s-maxage=900, must-revalidate');
+    return redirectResponse;
   }
 
-  // 3. Split Document vs. RSC/Client-Router Caching Headers (Pillar 2)
+  // 3. Origin Crawl Protection & Marketing Query Cap
+  //    HTML vs. RSC split caching headers (`s-maxage=900` vs `no-store`) are enforced
+  //    in `next.config.ts` `headers()` where raw `rsc` headers are evaluated before Next.js strips them.
   const response = NextResponse.next();
-  const isRscRequest =
-    request.headers.get('rsc') === '1' ||
-    request.headers.has('next-router-state-tree') ||
-    request.headers.has('next-router-prefetch');
 
   if (isRawOriginHost) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
 
-  if (isRscRequest) {
+  if (
+    pathname.endsWith('/progress') ||
+    pathname.endsWith('/profile') ||
+    pathname.endsWith('/saved')
+  ) {
     response.headers.set('Cache-Control', 'private, no-cache, no-store, max-age=0');
+    response.headers.set('CDN-Cache-Control', 'no-store');
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   } else {
     const hasMarketingParam = MARKETING_PARAMS.some((p) => searchParams.has(p));
     if (hasMarketingParam) {
-      response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60');
-    } else if (pathname.endsWith('/progress')) {
-      response.headers.set('Cache-Control', 'private, no-cache, no-store, max-age=0');
-      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    } else {
-      response.headers.set(
-        'Cache-Control',
-        'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
-      );
-      response.headers.set('Vary', 'Accept-Encoding, RSC, Next-Router-State-Tree, Next-Router-Prefetch');
+      response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=60, must-revalidate');
+      response.headers.set('CDN-Cache-Control', 'public, max-age=60, must-revalidate');
     }
   }
 

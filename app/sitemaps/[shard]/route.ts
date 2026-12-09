@@ -3,7 +3,7 @@ import { getSitemapTaxonomyByMedium } from '@/lib/data/firestore-reader';
 import { buildSitemapShards, renderSitemapUrlsetXml } from '@/lib/seo/sitemap';
 import { getSiteBaseUrl } from '@/lib/seo/structured-data';
 
-export const revalidate = 3600;
+export const revalidate = 900;
 
 const VALID_SHARD_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -57,8 +57,7 @@ export async function GET(
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'X-Robots-Tag': 'noindex, follow',
-      'Cache-Control':
-        'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
+      'Cache-Control': 'public, max-age=0, s-maxage=900, must-revalidate',
     },
   });
 }

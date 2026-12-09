@@ -119,6 +119,7 @@ export function HomeSearchToolbar({
           >
             <Link
               href="/en"
+              prefetch={false}
               className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 medium === 'en'
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'
@@ -129,6 +130,7 @@ export function HomeSearchToolbar({
             </Link>
             <Link
               href="/hi"
+              prefetch={false}
               className={`min-h-[36px] inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 medium === 'hi'
                   ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white'

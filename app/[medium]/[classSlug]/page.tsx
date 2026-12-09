@@ -23,7 +23,7 @@ import {
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
-export const revalidate = 3600;
+export const revalidate = 900;
 
 export async function generateMetadata({
   params,

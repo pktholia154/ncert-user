@@ -189,6 +189,23 @@ function buildHubEntriesForMedium(
     ],
   });
 
+  entries.push({
+    loc: `${baseUrl}/${medium}/explore`,
+    lastmod: homeLastmod,
+    alternates: buildReciprocalAlternates(baseUrl, '/explore', otherLookup.hasHome),
+    images: [
+      {
+        loc: buildOgImageUrl({
+          title:
+            medium === 'hi'
+              ? `सभी NCERT अध्याय खोजें (${taxonomy.nativeLabel})`
+              : `Explore All NCERT Chapters (${taxonomy.label})`,
+          badge: `Explore · ${taxonomy.label}`,
+        }),
+      },
+    ],
+  });
+
   const sortedClasses = [...taxonomy.classes].sort((a, b) => a.gradeNumber - b.gradeNumber);
 
   for (const cls of sortedClasses) {

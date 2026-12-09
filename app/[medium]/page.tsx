@@ -25,7 +25,7 @@ import {
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 export async function generateStaticParams() {
   return [{ medium: 'en' }, { medium: 'hi' }];
@@ -132,11 +132,11 @@ export default async function MediumHomePage({
           </p>
           <h1
             id="hub-heading"
-            className="mt-1 fluid-h1 font-bold text-slate-900 dark:text-white max-w-3xl"
+            className="mt-1 text-[22px] leading-[25px] tracking-[-0.025em] font-bold text-slate-900 dark:text-white max-w-3xl"
           >
             {isHi
               ? 'NCERT के लिए सुव्यवस्थित नोट्स, हल और MCQ अभ्यास'
-              : 'Structured NCERT Notes, Textbook Solutions & Tiered Quizzes'}
+              : 'NCERT/CBSE Solutions, Notes, Books, Question Bank, Quiz, Previous Papers PYQ and Exemplars at one place'}
           </h1>
 
           <div className="mt-3 sm:mt-4">

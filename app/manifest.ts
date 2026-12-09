@@ -16,7 +16,7 @@ export default function manifest(): ExtendedManifest {
     short_name: 'NCERT+',
     description:
       'Study official NCERT textbooks with structured revision notes, KaTeX formulas, step-by-step solutions, and tiered MCQ quizzes.',
-    start_url: '/en?source=pwa',
+    start_url: '/en',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',

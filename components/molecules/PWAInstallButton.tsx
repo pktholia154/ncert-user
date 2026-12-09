@@ -97,7 +97,7 @@ export function PWAInstallButton({ medium = 'en' }: PWAInstallButtonProps) {
           <>
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="sm:hidden">{isHi ? 'इंस्टॉल' : 'Install'}</span>
-            <span className="hidden sm:inline">{isHi ? 'ऐप इंस्टॉल करें' : 'Install App'}</span>
+            <span className="hidden sm:inline">{isHi ? 'अभी इंस्टॉल करें' : 'Install Now'}</span>
           </>
         )}
       </span>

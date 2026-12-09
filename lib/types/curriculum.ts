@@ -503,6 +503,8 @@ export interface QuizAttemptRecord {
   createdAtIso: string;
 }
 
+export type BookmarkPriority = 'high' | 'normal' | 'low';
+
 export interface BookmarkRecord {
   id: string;
   chapterKey: string;
@@ -511,6 +513,20 @@ export interface BookmarkRecord {
   subjectName: string;
   className: string;
   createdAtIso: string;
+}
+
+export interface StudyGoalSettings {
+  dailyTarget: number;
+  focusClassSlug: string;
+}
+
+export interface ChapterReadingStatus {
+  status: 'none' | 'reading' | 'completed';
+  isCurrent: boolean;
+  isRecent: boolean;
+  percentComplete: number;
+  lastModule?: ModuleSlug;
+  updatedAtIso?: string;
 }
 
 export interface SearchHit {

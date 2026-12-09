@@ -39,7 +39,7 @@ import {
   SITE_NAME,
 } from '@/lib/seo/structured-data';
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 interface ModuleParams {
   medium: string;

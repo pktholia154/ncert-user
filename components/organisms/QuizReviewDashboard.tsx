@@ -262,7 +262,7 @@ export function QuizReviewDashboard({
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
               Attempt #{attemptNumber} · {formattedDate}
-              {savedToCloudNotice ? ' · Saved to Study Hub' : ''}
+              {savedToCloudNotice ? ' · Saved to Profile' : ''}
             </p>
           </div>
         </div>

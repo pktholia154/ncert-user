@@ -195,26 +195,42 @@ export function unwrapFsNestedHeaders(raw: unknown): string[] {
   return rows[0] ?? [];
 }
 
+export const CONTENT_REVALIDATE_SECONDS = 900;
+
+async function fetchJsonWithTimeout<T>(
+  url: string,
+  init: RequestInit & { next?: { revalidate?: number | false } },
+  timeoutMs = 15000,
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchDefaultDocByPath(
   relativeDocPath: string,
 ): Promise<Record<string, unknown> | null> {
-  try {
-    const cleanPath = relativeDocPath.replace(/^\/+/, '');
-    const url = `${FIRESTORE_DEFAULT_BASE}/${cleanPath}`;
-    const res = await fetch(url, {
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as {
-      name?: string;
-      fields?: Record<string, unknown>;
-      updateTime?: string;
-    };
-    return decodeFirestoreDoc(json);
-  } catch {
-    return null;
-  }
+  const cleanPath = relativeDocPath.replace(/^\/+/, '');
+  const url = `${FIRESTORE_DEFAULT_BASE}/${cleanPath}`;
+  const json = await fetchJsonWithTimeout<{
+    name?: string;
+    fields?: Record<string, unknown>;
+    updateTime?: string;
+  }>(url, {
+    next: { revalidate: CONTENT_REVALIDATE_SECONDS },
+  });
+  return json ? decodeFirestoreDoc(json) : null;
 }
 
 async function runDefaultQuery(
@@ -223,38 +239,34 @@ async function runDefaultQuery(
   stringValue: string,
   limit = 200,
 ): Promise<Array<Record<string, unknown>>> {
-  try {
-    const res = await fetch(`${FIRESTORE_DEFAULT_BASE}:runQuery`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath },
-              op: 'EQUAL',
-              value: { stringValue },
-            },
-          },
-          limit,
-        },
-      }),
-      next: { revalidate: 300 },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as Array<{
+  const rows = await fetchJsonWithTimeout<
+    Array<{
       document?: { name?: string; fields?: Record<string, unknown>; updateTime?: string };
-    }>;
-    return rows
-      .filter((r): r is { document: { name?: string; fields?: Record<string, unknown>; updateTime?: string } } =>
-        Boolean(r.document),
-      )
-      .map((r) => decodeFirestoreDoc(r.document));
-  } catch {
-    return [];
-  }
+    }>
+  >(`${FIRESTORE_DEFAULT_BASE}:runQuery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath },
+            op: 'EQUAL',
+            value: { stringValue },
+          },
+        },
+        limit,
+      },
+    }),
+    next: { revalidate: CONTENT_REVALIDATE_SECONDS },
+  });
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((r): r is { document: { name?: string; fields?: Record<string, unknown>; updateTime?: string } } =>
+      Boolean(r.document),
+    )
+    .map((r) => decodeFirestoreDoc(r.document));
 }
 
 const PALETTES: readonly EmblemSpec['palette'][] = [
@@ -1320,6 +1332,26 @@ export function buildSearchIndex(taxonomy: TaxonomyDTO): SearchHit[] {
     }
   }
   return hits;
+}
+
+/**
+ * Flattens all published chapters from a medium's taxonomy in deterministic syllabus order
+ * (Class grade ascending -> Generic subject name -> Chapter number ascending).
+ */
+export function flattenTaxonomyChapters(taxonomy: TaxonomyDTO): ChapterSummaryDTO[] {
+  const chapters: ChapterSummaryDTO[] = [];
+  const sortedClasses = [...taxonomy.classes].sort((a, b) => a.gradeNumber - b.gradeNumber);
+  for (const cls of sortedClasses) {
+    const sortedBooks = [...cls.books].sort((a, b) =>
+      a.subjectName.localeCompare(b.subjectName) || a.title.localeCompare(b.title),
+    );
+    for (const book of sortedBooks) {
+      for (const ch of book.chapters) {
+        chapters.push(ch);
+      }
+    }
+  }
+  return chapters;
 }
 
 /**

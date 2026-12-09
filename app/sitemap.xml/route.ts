@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSitemapTaxonomyByMedium } from '@/lib/data/firestore-reader';
 import { buildSitemapShards, renderSitemapIndexXml } from '@/lib/seo/sitemap';
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 export async function GET() {
   const [enTax, hiTax] = await Promise.all([
@@ -18,8 +18,7 @@ export async function GET() {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'X-Robots-Tag': 'noindex, follow',
-      'Cache-Control':
-        'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
+      'Cache-Control': 'public, max-age=0, s-maxage=900, must-revalidate',
     },
   });
 }

@@ -54,9 +54,10 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
   };
 
   const isInApp = guideMode === 'in_app';
-  const isMacSafari = !isInApp && env.appleSharePosition === 'mac-toolbar';
-  const isIOSFirefox = !isInApp && env.appleSharePosition === 'ios-firefox';
-  const isBottomShare = !isInApp && env.appleSharePosition === 'bottom';
+  const isManualBrowser = guideMode === 'manual';
+  const isMacSafari = !isInApp && !isManualBrowser && env.appleSharePosition === 'mac-toolbar';
+  const isIOSFirefox = !isInApp && !isManualBrowser && env.appleSharePosition === 'ios-firefox';
+  const isBottomShare = !isInApp && !isManualBrowser && env.appleSharePosition === 'bottom';
   const recommendedBrowser = env.isApple ? 'Safari' : 'Chrome';
 
   let title = isHi ? 'होम स्क्रीन पर इंस्टॉल करें' : 'Install on Home Screen';
@@ -64,6 +65,8 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
     title = isHi
       ? `${recommendedBrowser} में खोलकर इंस्टॉल करें`
       : `Open in ${recommendedBrowser} to Install`;
+  } else if (isManualBrowser) {
+    title = isHi ? 'NCERT+ ऐप इंस्टॉल करें' : 'Install NCERT+ Studio';
   } else if (isMacSafari) {
     title = isHi ? 'Mac Dock में जोड़ें' : 'Add NCERT+ to Mac Dock';
   } else if (isIOSFirefox) {
@@ -147,7 +150,75 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
 
             {/* Adaptive Visual Step Instructions */}
             <div className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800">
-              {isInApp ? (
+              {isManualBrowser ? (
+                <ol className="space-y-3 text-sm text-slate-700 dark:text-slate-200">
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 font-mono-num text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                      1
+                    </span>
+                    <span className="leading-snug">
+                      {isHi ? (
+                        <>
+                          अपने ब्राउज़र के एड्रेस बार में{' '}
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Install
+                          </strong>{' '}
+                          आइकन या मेनू{' '}
+                          <MoreHorizontal
+                            className="inline h-4 w-4 mx-0.5 align-text-bottom text-slate-900 dark:text-white"
+                            aria-hidden="true"
+                          />{' '}
+                          खोलें।
+                        </>
+                      ) : (
+                        <>
+                          Click the{' '}
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Install
+                          </strong>{' '}
+                          icon in your browser address bar, or open the browser menu{' '}
+                          <MoreHorizontal
+                            className="inline h-4 w-4 mx-0.5 align-text-bottom text-slate-900 dark:text-white"
+                            aria-hidden="true"
+                          />
+                          .
+                        </>
+                      )}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 font-mono-num text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                      2
+                    </span>
+                    <span className="leading-snug">
+                      {isHi ? (
+                        <>
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Install app
+                          </strong>{' '}
+                          या{' '}
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Add to Home screen
+                          </strong>{' '}
+                          चुनें।
+                        </>
+                      ) : (
+                        <>
+                          Choose{' '}
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Install app
+                          </strong>{' '}
+                          or{' '}
+                          <strong className="font-semibold text-slate-900 dark:text-white">
+                            Add to Home screen
+                          </strong>{' '}
+                          to launch NCERT+ Studio in standalone mode.
+                        </>
+                      )}
+                    </span>
+                  </li>
+                </ol>
+              ) : isInApp ? (
                 <ol className="space-y-3 text-sm text-slate-700 dark:text-slate-200">
                   <li className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 font-mono-num text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
@@ -399,6 +470,24 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
                     className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     {isHi ? 'ठीक है' : 'Done'}
+                  </button>
+                </div>
+              ) : isManualBrowser ? (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                  <span className="flex items-center gap-2">
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                    <span>
+                      {isHi
+                        ? 'ब्राउज़र के ऊपर दाईं ओर Install या मेनू आइकन देखें'
+                        : 'Look for the Install icon or browser menu in the top-right bar'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="shrink-0 font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                  >
+                    {isHi ? 'बंद करें' : 'Got it'}
                   </button>
                 </div>
               ) : (

@@ -93,15 +93,21 @@ export const metadata: Metadata = {
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ncert_plus_theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
 
+const PWA_PROMPT_CAPTURE_SCRIPT = `(function(){try{window.__pwaDeferredPrompt=null;window.__pwaAppInstalled=false;window.__pwaInstallerBound=false;window.addEventListener('beforeinstallprompt',function(e){if(window.__pwaInstallerBound)return;e.preventDefault();window.__pwaDeferredPrompt=e;});window.addEventListener('appinstalled',function(){window.__pwaDeferredPrompt=null;window.__pwaAppInstalled=true;});if('serviceWorker' in navigator&&navigator.serviceWorker.controller){navigator.serviceWorker.getRegistration('/').then(function(r){if(r)r.update();}).catch(function(){});}}catch(e){}})();`;
+
 const SPECULATION_RULES = JSON.stringify({
   prefetch: [
     {
       source: 'document',
       where: {
         and: [
-          { href_matches: '/*' },
+          { href_matches: '/en/*' },
+          { not: { href_matches: '/en' } },
+          { not: { href_matches: '/hi' } },
           { not: { href_matches: '/api/*' } },
           { not: { href_matches: '/*/progress' } },
+          { not: { href_matches: '/*/profile' } },
+          { not: { href_matches: '/*/saved' } },
           { not: { href_matches: '/*?*' } },
           { not: { selector_matches: '[rel~=nofollow]' } },
         ],
@@ -114,9 +120,13 @@ const SPECULATION_RULES = JSON.stringify({
       source: 'document',
       where: {
         and: [
-          { href_matches: '/en/*' },
+          { href_matches: '/en/*/*' },
+          { not: { href_matches: '/en' } },
+          { not: { href_matches: '/hi' } },
           { not: { href_matches: '/api/*' } },
           { not: { href_matches: '/*/progress' } },
+          { not: { href_matches: '/*/profile' } },
+          { not: { href_matches: '/*/saved' } },
           { not: { href_matches: '/*?*' } },
           { not: { selector_matches: '[rel~=nofollow]' } },
         ],
@@ -135,6 +145,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PWA_PROMPT_CAPTURE_SCRIPT }} />
         <script
           type="speculationrules"
           dangerouslySetInnerHTML={{ __html: SPECULATION_RULES }}

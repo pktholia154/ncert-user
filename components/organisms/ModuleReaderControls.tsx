@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Bookmark,
@@ -48,6 +48,7 @@ export function ModuleStickyTabs({
   const isHi = medium === 'hi';
   const baseHref = `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}`;
   const {
+    user,
     recordChapterVisit,
     toggleChapterComplete,
     toggleBookmark,
@@ -58,9 +59,15 @@ export function ModuleStickyTabs({
   const bookmarked = isBookmarked(chapterKey);
   const currentProgress = progressList.find((p) => p.chapterKey === chapterKey);
   const completed = currentProgress?.completed ?? false;
+  const lastRecordedKeyRef = useRef<string | null>(null);
+  const uid = user?.uid ?? '';
 
-  // Record visit so Continue Reading card updates automatically
+  // Record visit so Continue Reading card updates automatically (deduped per auth state + route)
   useEffect(() => {
+    const visitKey = `${uid}:${chapterKey}:${activeModule}`;
+    if (lastRecordedKeyRef.current === visitKey) return;
+    lastRecordedKeyRef.current = visitKey;
+
     const moduleProgressMap: Record<ModuleSlug, number> = {
       overview: 25,
       notes: 55,
@@ -85,9 +92,9 @@ export function ModuleStickyTabs({
       percentComplete: nextPercent,
       completed: currentProgress?.completed ?? false,
     });
-    // Only record on route/module navigation
+    // Only record on route/module navigation or initial auth hydration
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapterKey, activeModule]);
+  }, [uid, chapterKey, activeModule]);
 
   return (
     <div

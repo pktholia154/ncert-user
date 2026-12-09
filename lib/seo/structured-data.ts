@@ -389,6 +389,53 @@ export function buildHomeJsonLd(taxonomy: TaxonomyDTO, breadcrumbs: BreadcrumbIt
   };
 }
 
+export function buildExploreJsonLd(
+  taxonomy: TaxonomyDTO,
+  chapters: Array<{
+    classSlug: string;
+    subjectSlug: string;
+    chapterSlug: string;
+    title: string;
+    number: number;
+  }>,
+  breadcrumbs: BreadcrumbItem[],
+) {
+  const canonicalUrl = getCanonicalUrl(`/${taxonomy.medium}/explore`);
+  const { orgId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      ...nodes,
+      {
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#collection`,
+        url: canonicalUrl,
+        name: `Explore All NCERT Chapters (${taxonomy.label})`,
+        description: `Complete searchable index of ${chapters.length} published NCERT chapters across ${taxonomy.stats.classes} classes.`,
+        inLanguage: taxonomy.locale,
+        dateModified: taxonomy.updatedAt,
+        publisher: { '@id': orgId },
+        breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
+      },
+      {
+        '@type': 'ItemList',
+        '@id': `${canonicalUrl}#chapters`,
+        name: `Published NCERT Chapters (${taxonomy.label})`,
+        numberOfItems: chapters.length,
+        itemListElement: chapters.slice(0, 100).map((ch, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          name: `Chapter ${ch.number}: ${stripMarkdown(ch.title)}`,
+          url: getCanonicalUrl(
+            `/${taxonomy.medium}/${ch.classSlug}/${ch.subjectSlug}/${ch.chapterSlug}/overview`,
+          ),
+        })),
+      },
+    ],
+  };
+}
+
 export function buildClassJsonLd(
   medium: MediumId,
   locale: string,

@@ -2,17 +2,17 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Bookmark,
   BookOpen,
-  GraduationCap,
+  Compass,
   Home,
   LogIn,
   LogOut,
   Moon,
-  Sparkles,
   Sun,
+  User,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
@@ -30,47 +30,71 @@ interface AppShellProps {
 
 export function AppShell({ medium = 'en', navContext, children }: AppShellProps) {
   const pathname = usePathname() || '/en';
-  const { theme, toggleTheme, user, signingIn, signInWithGoogle, signOutUser } = useStudyApp();
+  const router = useRouter();
+  const {
+    theme,
+    toggleTheme,
+    user,
+    signingIn,
+    signInWithGoogle,
+    signOutUser,
+    bookmarks,
+  } = useStudyApp();
   const isHi = medium === 'hi';
+  const homeHref = `/${medium}`;
+  const exploreHref = `/${medium}/explore`;
+  const savedHref = `/${medium}/saved`;
+  const profileHref = `/${medium}/profile`;
 
-  const navLinks: Array<{ href: string; label: string; exact?: boolean }> = [
-    { href: `/${medium}`, label: isHi ? 'होम' : 'Home', exact: true },
-  ];
+  const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (pathname === homeHref) {
+      e.preventDefault();
+      router.refresh();
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
 
-  if (navContext?.primaryClass) {
-    navLinks.push({
-      href: `/${medium}/${navContext.primaryClass.slug}`,
-      label: navContext.primaryClass.name,
-    });
-  }
-
-  if (navContext?.primaryBook) {
-    navLinks.push({
-      href: `/${medium}/${navContext.primaryBook.classSlug}/${navContext.primaryBook.slug}`,
-      label: navContext.primaryBook.label,
-    });
-  }
-
-  navLinks.push({
-    href: `/${medium}/progress`,
-    label: isHi ? 'अध्ययन हब' : 'Study Hub',
-  });
-
-  const activeHref = navLinks
-    .filter((item) =>
-      item.exact
-        ? pathname === item.href
-        : pathname === item.href || pathname.startsWith(`${item.href}/`),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
-
-  const isActive = (href: string) => activeHref === href;
+  const navItems = [
+    {
+      key: 'home',
+      href: homeHref,
+      label: isHi ? 'होम' : 'Home',
+      icon: Home,
+      isActive: (path: string) => path === homeHref,
+    },
+    {
+      key: 'explore',
+      href: exploreHref,
+      label: isHi ? 'एक्सप्लोर' : 'Explore',
+      icon: Compass,
+      isActive: (path: string) =>
+        path === exploreHref ||
+        path.startsWith(`${exploreHref}/`) ||
+        path.includes('/class-'),
+    },
+    {
+      key: 'saved',
+      href: savedHref,
+      label: isHi ? 'सहेजे गए' : 'Saved',
+      icon: Bookmark,
+      isActive: (path: string) => path === savedHref || path.startsWith(`${savedHref}/`),
+    },
+    {
+      key: 'profile',
+      href: profileHref,
+      label: isHi ? 'प्रोफ़ाइल' : 'Profile',
+      icon: User,
+      isActive: (path: string) =>
+        path === profileHref ||
+        path.startsWith(`${profileHref}/`) ||
+        path.endsWith('/progress'),
+    },
+  ] as const;
 
   const footerLinks = navContext?.footerLinks ?? [{ href: '/en', label: 'English Medium' }];
-  const mobileClassHref = navContext?.primaryClass
-    ? `/${medium}/${navContext.primaryClass.slug}`
-    : `/${medium}`;
-  const mobileQuizHref = navContext?.featuredQuizHref ?? `/${medium}`;
+  const savedCount = bookmarks.length;
 
   return (
     <div className="min-h-dvh flex flex-col bg-white text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
@@ -82,30 +106,41 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 sm:gap-8 px-3 sm:px-5">
           {/* Zone 1: Single-element Brand Wordmark */}
           <Link
-            href={`/${medium}`}
+            href={homeHref}
+            prefetch={false}
+            onClick={handleHomeClick}
             className="font-display text-[15px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
           >
-            NCERT+ Studio
+            NCERT-ED
           </Link>
 
-          {/* Zone 2: Dynamic Live-Firestore Nav Links */}
+          {/* Zone 2: Exactly 4 Primary Pages (Home, Explore, Saved, Profile) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-5 text-sm font-medium"
+            className="hidden md:flex items-center gap-6 text-sm font-medium"
           >
-            {navLinks.map((item) => {
-              const active = isActive(item.href);
+            {navItems.map((item) => {
+              const active = item.isActive(pathname);
+              const isHomeLink = item.key === 'home';
               return (
                 <Link
-                  key={item.href}
+                  key={item.key}
                   href={item.href}
-                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                  prefetch={isHomeLink ? false : undefined}
+                  onClick={isHomeLink ? handleHomeClick : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
                     active
-                      ? 'border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300'
+                      ? 'border-indigo-600 text-indigo-700 dark:border-indigo-400 dark:text-indigo-300 font-semibold'
                       : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.key === 'saved' && savedCount > 0 && (
+                    <span className="font-mono-num text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      ({savedCount})
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -131,8 +166,8 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
             {user ? (
               <div className="flex items-center gap-1.5">
                 <Link
-                  href={`/${medium}/progress`}
-                  aria-label="Open student study hub"
+                  href={profileHref}
+                  aria-label="Open student profile dashboard"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                 >
                   <InitialsAvatar name={user.displayName || user.email || 'Student'} size="sm" />
@@ -165,7 +200,7 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
       </header>
 
       {/* Main Content */}
-      <main id="main-content" className="flex-1 pb-16 md:pb-8">
+      <main id="main-content" className="flex-1 pb-20 md:pb-8">
         {children}
       </main>
 
@@ -184,6 +219,9 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
             </p>
           </div>
           <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+            <Link href={exploreHref} className="hover:text-indigo-700 dark:hover:text-indigo-300">
+              {isHi ? 'सभी अध्याय' : 'Explore Chapters'}
+            </Link>
             {footerLinks.map((item) => (
               <Link
                 key={item.href}
@@ -200,57 +238,56 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
         </div>
       </footer>
 
-      {/* Compact Mobile Bottom Navigation (52px height, total sticky <= 12% of mobile viewport) */}
+      {/* Ergonomic Mobile Bottom Navigation Bar (4 primary tabs: Home, Explore, Saved, Profile) */}
       <nav
         aria-label="Mobile bottom navigation"
         data-nosnippet="true"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/95 safe-bottom-nav"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/95 bg-white/95 backdrop-blur-md shadow-[0_-2px_12px_rgba(15,23,42,0.06)] dark:border-slate-800/95 dark:bg-[#0B1120]/95 dark:shadow-[0_-2px_12px_rgba(0,0,0,0.3)] safe-bottom-nav"
       >
-        <div className="grid grid-cols-4 h-13 max-w-lg mx-auto">
-          <Link
-            href={`/${medium}`}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-              pathname === `/${medium}`
-                ? 'text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <Home className="h-4 w-4" aria-hidden="true" />
-            <span>{isHi ? 'होम' : 'Home'}</span>
-          </Link>
-          <Link
-            href={mobileClassHref}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-              pathname.includes('/class-') && !pathname.endsWith('/quiz')
-                ? 'text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />
-            <span>{isHi ? 'कक्षाएँ' : 'Classes'}</span>
-          </Link>
-          <Link
-            href={mobileQuizHref}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-              pathname.endsWith('/quiz')
-                ? 'text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            <span>{isHi ? 'क्विज़' : 'Quizzes'}</span>
-          </Link>
-          <Link
-            href={`/${medium}/progress`}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-              pathname.endsWith('/progress')
-                ? 'text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <Bookmark className="h-4 w-4" aria-hidden="true" />
-            <span>{isHi ? 'हब' : 'Saved'}</span>
-          </Link>
+        <div className="grid grid-cols-4 h-[60px] max-w-lg mx-auto px-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = item.isActive(pathname);
+            const isHomeLink = item.key === 'home';
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                prefetch={isHomeLink ? false : undefined}
+                onClick={isHomeLink ? handleHomeClick : undefined}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-colors active:scale-[0.97] ${
+                  active
+                    ? 'text-indigo-700 dark:text-indigo-300 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 font-medium'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-full bg-indigo-600 dark:bg-indigo-400"
+                  />
+                )}
+                <span className="relative inline-flex items-center justify-center">
+                  <Icon
+                    className={`h-5 w-5 transition-transform ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                    aria-hidden="true"
+                  />
+                  {item.key === 'saved' && savedCount > 0 && (
+                    <span
+                      aria-label={`${savedCount} saved`}
+                      className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 inline-flex items-center justify-center rounded-full bg-indigo-600 text-[9px] font-mono-num font-bold text-white dark:bg-indigo-400 dark:text-slate-950 leading-none"
+                    >
+                      {savedCount > 99 ? '99+' : savedCount}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[11px] leading-none tracking-tight whitespace-nowrap">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </nav>
 

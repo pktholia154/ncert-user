@@ -21,20 +21,92 @@ const nextConfig: NextConfig = {
   },
   output: 'standalone',
   transpilePackages: ['motion'],
+  // Match revalidate (900s / 15m) so Next.js ISR never appends a 1-year stale-while-revalidate window.
+  expireTime: 900,
+  experimental: {
+    staleTimes: {
+      dynamic: 0,
+      static: 0,
+    },
+  },
   async headers() {
+    const rscNoStoreHeaders = [
+      { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
+      { key: 'CDN-Cache-Control', value: 'no-store' },
+    ];
+
     return [
       {
         source: '/sw.js',
         headers: [
           { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
           { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'no-store' },
           { key: 'Service-Worker-Allowed', value: '/' },
         ],
       },
       {
         source: '/manifest.webmanifest',
         headers: [
-          { key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },
+          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
+          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
+        ],
+      },
+      {
+        source: '/:medium(en|hi)/(progress|profile|saved)',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
+          { key: 'CDN-Cache-Control', value: 'no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      // Split RSC / Client-Router wire payloads: NEVER cache at CDN edge
+      {
+        source: '/:medium(en|hi)/:path*',
+        has: [{ type: 'header', key: 'rsc', value: '1' }],
+        headers: rscNoStoreHeaders,
+      },
+      {
+        source: '/:medium(en|hi)',
+        has: [{ type: 'header', key: 'rsc', value: '1' }],
+        headers: rscNoStoreHeaders,
+      },
+      {
+        source: '/:medium(en|hi)/:path*',
+        has: [{ type: 'query', key: '_rsc' }],
+        headers: rscNoStoreHeaders,
+      },
+      {
+        source: '/:medium(en|hi)',
+        has: [{ type: 'query', key: '_rsc' }],
+        headers: rscNoStoreHeaders,
+      },
+      // Canonical public HTML documents: 0s browser cache, exact 15-min (900s) CDN freshness
+      {
+        source: '/:medium(en|hi)',
+        missing: [
+          { type: 'header', key: 'rsc' },
+          { type: 'header', key: 'next-router-prefetch' },
+          { type: 'header', key: 'next-router-segment-prefetch' },
+          { type: 'query', key: '_rsc' },
+        ],
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
+        ],
+      },
+      {
+        source: '/:medium(en|hi)/:path((?!progress$|profile$|saved$).*)',
+        missing: [
+          { type: 'header', key: 'rsc' },
+          { type: 'header', key: 'next-router-prefetch' },
+          { type: 'header', key: 'next-router-segment-prefetch' },
+          { type: 'query', key: '_rsc' },
+        ],
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
+          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
         ],
       },
     ];

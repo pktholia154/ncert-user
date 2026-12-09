@@ -3,6 +3,7 @@
 export type PWAInstallStatus =
   | 'HIDDEN'
   | 'INSTALL_NATIVE'
+  | 'INSTALL_MANUAL'
   | 'INSTALLING'
   | 'INSTALLED'
   | 'OPEN_APP'
@@ -67,8 +68,17 @@ interface ExtendedNavigator extends Navigator {
   getInstalledRelatedApps?: () => Promise<RelatedApplication[]>;
 }
 
+interface ExtendedWindow extends Window {
+  __pwaDeferredPrompt?: BeforeInstallPromptEvent | null;
+  __pwaAppInstalled?: boolean;
+  __pwaInstallerBound?: boolean;
+}
+
 const INSTALLED_STORAGE_KEY = 'ncert_plus_pwa_installed_v1';
 const FUNNEL_STORAGE_KEY = 'ncert_plus_pwa_funnel_v1';
+const SW_RELOAD_GUARD_KEY = 'ncert_plus_sw_reloaded_v4';
+const SW_UPDATE_INTERVAL_MS = 15 * 60 * 1000;
+const CANONICAL_PWA_ORIGIN = 'https://ncert-ed.com';
 
 export const DEFAULT_PWA_ENV: PWAEnvironment = {
   isIOS: false,
@@ -192,6 +202,7 @@ export class SmartPWAInstaller {
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private morphTimer: ReturnType<typeof setTimeout> | null = null;
+  private fallbackTimer: ReturnType<typeof setTimeout> | null = null;
   private appInstalledEventFired = false;
   private shownEventLogged = false;
   private destroyed = false;
@@ -220,6 +231,9 @@ export class SmartPWAInstaller {
   public destroy(): void {
     this.destroyed = true;
     this.clearTimers();
+    if (typeof window !== 'undefined') {
+      (window as ExtendedWindow).__pwaInstallerBound = false;
+    }
     for (const cleanup of this.cleanups) {
       cleanup();
     }
@@ -238,6 +252,10 @@ export class SmartPWAInstaller {
     if (this.morphTimer) {
       clearTimeout(this.morphTimer);
       this.morphTimer = null;
+    }
+    if (this.fallbackTimer) {
+      clearTimeout(this.fallbackTimer);
+      this.fallbackTimer = null;
     }
   }
 
@@ -275,6 +293,7 @@ export class SmartPWAInstaller {
     if (
       !this.shownEventLogged &&
       (this.state.status === 'INSTALL_NATIVE' ||
+        this.state.status === 'INSTALL_MANUAL' ||
         this.state.status === 'INSTALL_APPLE' ||
         this.state.status === 'IN_APP_BROWSER' ||
         this.state.status === 'OPEN_APP')
@@ -286,9 +305,85 @@ export class SmartPWAInstaller {
 
   private registerServiceWorker(): void {
     if (!('serviceWorker' in navigator)) return;
+
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let lastUpdateCheck = Date.now();
+    let reloadTriggered = false;
+
+    const handleControllerChange = () => {
+      if (!hadController || reloadTriggered) return;
+      try {
+        if (window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') return;
+        window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1');
+      } catch {
+        // Continue with reload guard in memory
+      }
+      reloadTriggered = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+    this.cleanups.push(() =>
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange),
+    );
+
+    const activateWaitingWorker = (worker: ServiceWorker | null) => {
+      if (!worker) return;
+      try {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      } catch {
+        // Ignore postMessage failures during teardown
+      }
+    };
+
     const register = () => {
       navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then((registration) => {
+          if (this.destroyed) return;
+
+          // Immediately promote any waiting worker so older cached versions never linger
+          if (registration.waiting) {
+            activateWaitingWorker(registration.waiting);
+          }
+
+          const handleUpdateFound = () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            const handleStateChange = () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                activateWaitingWorker(installing);
+              }
+            };
+            installing.addEventListener('statechange', handleStateChange);
+          };
+
+          registration.addEventListener('updatefound', handleUpdateFound);
+          this.cleanups.push(() =>
+            registration.removeEventListener('updatefound', handleUpdateFound),
+          );
+
+          // If an older SW was already controlling this tab, immediately check for v3
+          if (hadController) {
+            void registration.update().catch(() => undefined);
+          }
+
+          const checkUpdateIfDue = () => {
+            if (document.visibilityState !== 'visible') return;
+            const now = Date.now();
+            if (now - lastUpdateCheck >= SW_UPDATE_INTERVAL_MS) {
+              lastUpdateCheck = now;
+              void registration.update().catch(() => undefined);
+            }
+          };
+
+          document.addEventListener('visibilitychange', checkUpdateIfDue);
+          const intervalId = window.setInterval(checkUpdateIfDue, SW_UPDATE_INTERVAL_MS);
+          this.cleanups.push(() => {
+            document.removeEventListener('visibilitychange', checkUpdateIfDue);
+            window.clearInterval(intervalId);
+          });
+        })
         .catch(() => {
           // Non-fatal in restricted/sandboxed preview frames
         });
@@ -346,10 +441,14 @@ export class SmartPWAInstaller {
       return;
     }
 
+    const win = window as ExtendedWindow;
+    win.__pwaInstallerBound = true;
+
     // 5. Non-Apple Chromium listeners (attach BEFORE async installed check so no event is missed)
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       this.deferredPrompt = event as BeforeInstallPromptEvent;
+      win.__pwaDeferredPrompt = null;
       // Browser offering install confirms the app is NOT installed (cleanly handles uninstall/reinstall)
       safeRemoveFlag(INSTALLED_STORAGE_KEY);
       this.appInstalledEventFired = false;
@@ -359,6 +458,8 @@ export class SmartPWAInstaller {
 
     const handleAppInstalled = () => {
       this.deferredPrompt = null;
+      win.__pwaDeferredPrompt = null;
+      win.__pwaAppInstalled = true;
       this.appInstalledEventFired = true;
       this.confirmRealInstallation();
     };
@@ -370,11 +471,38 @@ export class SmartPWAInstaller {
       window.removeEventListener('appinstalled', handleAppInstalled);
     });
 
+    // Consume any beforeinstallprompt captured in <head> before React hydration
+    if (win.__pwaDeferredPrompt) {
+      this.deferredPrompt = win.__pwaDeferredPrompt;
+      win.__pwaDeferredPrompt = null;
+      safeRemoveFlag(INSTALLED_STORAGE_KEY);
+      this.appInstalledEventFired = false;
+      this.emit({ status: 'INSTALL_NATIVE', progress: 0 });
+      return;
+    }
+
+    if (win.__pwaAppInstalled) {
+      this.appInstalledEventFired = true;
+      safeWriteFlag(INSTALLED_STORAGE_KEY, '1');
+      this.emit({ status: 'OPEN_APP', progress: 0 });
+      return;
+    }
+
     // 6. Check if PWA is ALREADY installed on this device
     const alreadyInstalled = await this.checkIsInstalledOnDevice();
     if (this.destroyed) return;
     if (alreadyInstalled && !this.deferredPrompt) {
       this.emit({ status: 'OPEN_APP', progress: 0 });
+      return;
+    }
+
+    // 7. If browser hasn't emitted beforeinstallprompt after brief evaluation window
+    //    (e.g. Firefox, preview iframe, or dismissed cooldown), expose seamless manual install guide
+    if (!this.deferredPrompt) {
+      this.fallbackTimer = setTimeout(() => {
+        if (this.destroyed || this.deferredPrompt || this.state.status !== 'HIDDEN') return;
+        this.emit({ status: 'INSTALL_MANUAL', progress: 0 });
+      }, 800);
     }
   }
 
@@ -387,6 +515,16 @@ export class SmartPWAInstaller {
           safeWriteFlag(INSTALLED_STORAGE_KEY, '1');
           return true;
         }
+        // On canonical production origin, an empty list confirms the PWA was uninstalled
+        if (
+          Array.isArray(apps) &&
+          apps.length === 0 &&
+          typeof window !== 'undefined' &&
+          window.location.origin === CANONICAL_PWA_ORIGIN
+        ) {
+          safeRemoveFlag(INSTALLED_STORAGE_KEY);
+          return false;
+        }
       } catch {
         // Blocked in cross-origin iframe or unsupported context -> fall back below
       }
@@ -394,25 +532,33 @@ export class SmartPWAInstaller {
     return safeReadFlag(INSTALLED_STORAGE_KEY) === '1';
   }
 
-  public async triggerNativeInstall(): Promise<boolean> {
-    if (!this.deferredPrompt) return false;
+  public async triggerNativeInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+    const promptEvent = this.deferredPrompt;
+    if (!promptEvent) {
+      this.emit({ status: 'INSTALL_MANUAL', progress: 0 });
+      return 'unavailable';
+    }
+    // Chromium invalidates BeforeInstallPromptEvent once prompt() is invoked
+    this.deferredPrompt = null;
     this.trackEvent('install_clicked');
 
     try {
-      await this.deferredPrompt.prompt();
-      const { outcome } = await this.deferredPrompt.userChoice;
+      await promptEvent.prompt();
+      const { outcome } = await promptEvent.userChoice;
 
       if (outcome === 'accepted') {
-        this.deferredPrompt = null;
         this.trackEvent('install_prompt_accepted');
         this.startProgressAndVerify();
-        return true;
+        return 'accepted';
       }
 
       this.trackEvent('install_prompt_dismissed');
-      return false;
+      // Transition cleanly to manual fallback until Chromium emits a fresh beforeinstallprompt
+      this.emit({ status: 'INSTALL_MANUAL', progress: 0 });
+      return 'dismissed';
     } catch {
-      return false;
+      this.emit({ status: 'INSTALL_MANUAL', progress: 0 });
+      return 'unavailable';
     }
   }
 
@@ -541,7 +687,7 @@ export class SmartPWAInstaller {
 
     try {
       const targetUrl = new URL(window.location.href);
-      targetUrl.searchParams.set('source', 'pwa_handoff');
+      targetUrl.searchParams.delete('source');
 
       const anchor = document.createElement('a');
       anchor.href = targetUrl.toString();

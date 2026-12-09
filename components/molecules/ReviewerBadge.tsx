@@ -13,6 +13,7 @@ export function ReviewerBadge({ reviewer, moduleLabel }: ReviewerBadgeProps) {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    timeZone: 'UTC',
   }).format(new Date(reviewer.verifiedDate));
 
   const reviewNoteText =

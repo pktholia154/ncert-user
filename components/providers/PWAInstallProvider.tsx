@@ -18,9 +18,9 @@ import {
 interface PWAInstallContextValue {
   state: PWAInstallState;
   guideOpen: boolean;
-  guideMode: 'apple' | 'in_app';
+  guideMode: 'apple' | 'in_app' | 'manual';
   toastMessage: string | null;
-  openGuide: (mode: 'apple' | 'in_app') => void;
+  openGuide: (mode: 'apple' | 'in_app' | 'manual') => void;
   closeGuide: () => void;
   showToast: (message: string) => void;
   dismissToast: () => void;
@@ -37,7 +37,7 @@ export function PWAInstallProvider({ children }: { children: React.ReactNode }) 
     env: DEFAULT_PWA_ENV,
   });
   const [guideOpen, setGuideOpen] = useState(false);
-  const [guideMode, setGuideMode] = useState<'apple' | 'in_app'>('apple');
+  const [guideMode, setGuideMode] = useState<'apple' | 'in_app' | 'manual'>('apple');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const installerRef = useRef<SmartPWAInstaller | null>(null);
@@ -86,7 +86,7 @@ export function PWAInstallProvider({ children }: { children: React.ReactNode }) 
     };
   }, [showToast]);
 
-  const openGuide = useCallback((mode: 'apple' | 'in_app') => {
+  const openGuide = useCallback((mode: 'apple' | 'in_app' | 'manual') => {
     setGuideMode(mode);
     setGuideOpen(true);
   }, []);
@@ -102,7 +102,14 @@ export function PWAInstallProvider({ children }: { children: React.ReactNode }) 
 
       const { status } = installer.state;
       if (status === 'INSTALL_NATIVE') {
-        void installer.triggerNativeInstall();
+        void installer.triggerNativeInstall().then((outcome) => {
+          if (outcome === 'unavailable') {
+            openGuide('manual');
+          }
+        });
+      } else if (status === 'INSTALL_MANUAL') {
+        installer.trackEvent('install_clicked');
+        openGuide('manual');
       } else if (status === 'INSTALL_APPLE') {
         installer.trackEvent('install_clicked');
         openGuide('apple');

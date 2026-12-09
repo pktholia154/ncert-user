@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { BookOpen, CheckCircle2, FileText, HelpCircle, Sparkles } from 'lucide-react';
+import { ChapterActionControls } from '@/components/molecules/ChapterActionControls';
 import type { ChapterSummaryDTO } from '@/lib/types/curriculum';
 
 interface ChapterRowProps {
@@ -13,7 +14,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3.5 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-slate-700">
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
         <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg border border-indigo-700/70 bg-gradient-to-br from-indigo-600 to-indigo-700 font-mono-num text-xs sm:text-sm font-bold text-white shadow-xs dark:border-indigo-400/30 dark:from-indigo-500 dark:to-indigo-700">
           {String(chapter.number).padStart(2, '0')}
         </div>
@@ -39,6 +40,15 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
             </span>
           </div>
         </div>
+        <ChapterActionControls
+          chapterKey={chapter.chapterKey}
+          title={chapter.title}
+          href={`${baseHref}/overview`}
+          subjectName={chapter.subjectName}
+          className={chapter.className}
+          medium={chapter.medium}
+          compact
+        />
       </div>
 
       {/* Compact Quick-Access Module & Quiz Tier Links */}
@@ -77,7 +87,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
 
         <Link
           href={`${baseHref}/quiz`}
-          className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg bg-indigo-600 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:text-slate-950 whitespace-nowrap shrink-0 sm:ml-auto"
+          className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0 sm:ml-auto"
         >
           <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           <span>{isHi ? 'क्विज़' : 'Quiz'}</span>

@@ -134,7 +134,7 @@ export function GeneratedEmblem({ emblem, size = 'md', label }: GeneratedEmblemP
 
 interface InitialsAvatarProps {
   name: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
 }
 
 export function InitialsAvatar({ name, size = 'md' }: InitialsAvatarProps) {
@@ -151,7 +151,12 @@ export function InitialsAvatar({ name, size = 'md' }: InitialsAvatarProps) {
     'bg-amber-100 text-amber-900 dark:bg-amber-900/70 dark:text-amber-200 border-amber-200 dark:border-amber-800',
   ];
   const color = palettes[hash % palettes.length];
-  const dim = size === 'sm' ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm';
+  const dim =
+    size === 'sm'
+      ? 'h-8 w-8 text-xs'
+      : size === 'lg'
+        ? 'h-12 w-12 text-base'
+        : 'h-10 w-10 text-sm';
 
   return (
     <span
