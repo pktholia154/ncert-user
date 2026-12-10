@@ -1,7 +1,9 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
+import { clearFirestoreMemoryCache } from '@/lib/data/firestore-reader';
 import { submitIndexNowUrls } from '@/lib/seo/indexnow';
 import {
+  checkAdminActionRateLimit,
   prewarmUrls,
   resolveSafePrewarmOrigin,
   verifyAdminFirebaseToken,
@@ -35,6 +37,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const rate = checkAdminActionRateLimit(`revalidate:${adminUser.uid}`, 3_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Revalidation recently triggered. Please wait a moment before retrying.' },
+      {
+        status: 429,
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(rate.retryAfterSec) },
+      },
+    );
+  }
+
   let body: {
     tags?: unknown;
     paths?: unknown;
@@ -64,6 +77,8 @@ export async function POST(req: NextRequest) {
       }
     }
   }
+
+  clearFirestoreMemoryCache();
 
   for (const tag of purgedTags) {
     revalidateTag(tag);

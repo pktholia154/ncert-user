@@ -27,6 +27,7 @@ export async function register() {
         if (paths.length > 0) {
           await prewarmUrls(['/sitemap.xml', ...paths], {
             baseUrl: localBase,
+            allowLocalLoopback: true,
             concurrency: 3,
             timeoutMs: 10000,
           });

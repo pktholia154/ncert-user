@@ -152,33 +152,62 @@ export async function collectStaticSlugParams(
   return params;
 }
 
+const lastAdminActionAt = new Map<string, number>();
+
 /**
- * Resolves a strictly allowlisted origin for server-side prewarming (prevents SSRF).
- * Only permits the canonical site origin or local loopback (`127.0.0.1` / `localhost`).
+ * Lightweight per-instance cooldown guard for privileged maintenance endpoints
+ * (`/api/revalidate`, `/api/prewarm`) to prevent accidental webhook loops.
  */
-export function resolveSafePrewarmOrigin(preferredOrigin?: string): string {
+export function checkAdminActionRateLimit(
+  bucket: string,
+  minIntervalMs = 3000,
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const prev = lastAdminActionAt.get(bucket) ?? 0;
+  const elapsed = now - prev;
+  if (elapsed < minIntervalMs) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((minIntervalMs - elapsed) / 1000)),
+    };
+  }
+  lastAdminActionAt.set(bucket, now);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+/**
+ * Resolves a strictly allowlisted origin for server-side prewarming.
+ * Production API routes strictly target the canonical public site origin (`https://ncert-ed.com`).
+ * Loopback (`127.0.0.1`) is permitted ONLY when explicitly requested by internal container boot
+ * instrumentation or during local development.
+ */
+export function resolveSafePrewarmOrigin(
+  preferredOrigin?: string,
+  options?: { allowLocalLoopback?: boolean },
+): string {
   const canonicalOrigin = getSiteBaseUrl().replace(/\/+$/, '');
   const localPort = Number(process.env.PORT) || 3000;
   const localOrigin = `http://127.0.0.1:${localPort}`;
+  const canUseLoopback =
+    options?.allowLocalLoopback === true || process.env.NODE_ENV !== 'production';
 
-  if (!preferredOrigin) {
-    return process.env.NODE_ENV === 'production' ? canonicalOrigin : localOrigin;
-  }
-
-  try {
-    const parsed = new URL(preferredOrigin);
-    const normalized = `${parsed.protocol}//${parsed.host}`;
-    if (normalized === canonicalOrigin) {
-      return canonicalOrigin;
+  if (preferredOrigin) {
+    try {
+      const parsed = new URL(preferredOrigin);
+      const normalized = `${parsed.protocol}//${parsed.host}`;
+      if (normalized === canonicalOrigin) {
+        return canonicalOrigin;
+      }
+      if (
+        canUseLoopback &&
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      ) {
+        return normalized;
+      }
+    } catch {
+      // Fall through to safe default
     }
-    if (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-    ) {
-      return normalized;
-    }
-  } catch {
-    // Fall back to canonical/local origin
   }
 
   return process.env.NODE_ENV === 'production' ? canonicalOrigin : localOrigin;
@@ -192,12 +221,15 @@ export async function prewarmUrls(
   rawPaths: string[],
   options?: {
     baseUrl?: string;
+    allowLocalLoopback?: boolean;
     concurrency?: number;
     timeoutMs?: number;
   },
 ): Promise<PrewarmResult> {
   const startedAt = Date.now();
-  const baseUrl = resolveSafePrewarmOrigin(options?.baseUrl);
+  const baseUrl = resolveSafePrewarmOrigin(options?.baseUrl, {
+    allowLocalLoopback: options?.allowLocalLoopback,
+  });
   const concurrency = Math.max(1, Math.min(8, options?.concurrency ?? DEFAULT_CONCURRENCY));
   const timeoutMs = Math.max(2000, Math.min(30000, options?.timeoutMs ?? DEFAULT_TIMEOUT_MS));
 

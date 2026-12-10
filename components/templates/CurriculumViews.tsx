@@ -1174,42 +1174,38 @@ export async function renderModuleView(
         <div className="mt-3.5 sm:mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-7 items-start">
           <article className="lg:col-span-8 min-w-0 space-y-4 sm:space-y-6">
             {moduleSlug === 'quiz' ? (
-              <ClientIslandBoundary
-                fallback={
+              <div className="space-y-6">
+                <ClientIslandBoundary>
+                  <QuizRunner
+                    chapterKey={chapter.chapterKey}
+                    chapterTitle={chapter.title}
+                    quizSets={chapter.quizSets}
+                    questions={chapter.quizQuestions}
+                    seoBankElementId="quiz-seo-question-bank"
+                    notesHref={buildChapterUrl(
+                      classItem.slug,
+                      book.slug,
+                      chapter.chapterSlug,
+                      pickChapterTargetModule('notes', chapter.availableModules),
+                      chapter.medium,
+                    )}
+                    solutionsHref={buildChapterUrl(
+                      classItem.slug,
+                      book.slug,
+                      chapter.chapterSlug,
+                      pickChapterTargetModule('solutions', chapter.availableModules),
+                      chapter.medium,
+                    )}
+                  />
+                </ClientIslandBoundary>
+                <div id="quiz-seo-question-bank">
                   <QuizSeoQuestionBank
                     chapterTitle={chapter.title}
                     quizSets={chapter.quizSets}
                     questions={chapter.quizQuestions}
                   />
-                }
-              >
-                <QuizRunner
-                  chapterKey={chapter.chapterKey}
-                  chapterTitle={chapter.title}
-                  quizSets={chapter.quizSets}
-                  questions={chapter.quizQuestions}
-                  notesHref={buildChapterUrl(
-                    classItem.slug,
-                    book.slug,
-                    chapter.chapterSlug,
-                    pickChapterTargetModule('notes', chapter.availableModules),
-                    chapter.medium,
-                  )}
-                  solutionsHref={buildChapterUrl(
-                    classItem.slug,
-                    book.slug,
-                    chapter.chapterSlug,
-                    pickChapterTargetModule('solutions', chapter.availableModules),
-                    chapter.medium,
-                  )}
-                >
-                  <QuizSeoQuestionBank
-                    chapterTitle={chapter.title}
-                    quizSets={chapter.quizSets}
-                    questions={chapter.quizQuestions}
-                  />
-                </QuizRunner>
-              </ClientIslandBoundary>
+                </div>
+              </div>
             ) : (
               <ContentBlockRenderer blocks={activeBlocks} />
             )}

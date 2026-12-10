@@ -214,25 +214,196 @@ export function unwrapFsNestedHeaders(raw: unknown): string[] {
 
 export const CONTENT_REVALIDATE_SECONDS = 3600;
 
-async function fetchJsonWithTimeout<T>(
+const MAX_OUTBOUND_FIRESTORE_CONCURRENCY = 6;
+const MAX_FIRESTORE_ATTEMPTS = 4;
+const BUILD_MEMORY_TTL_MS = 120_000;
+const RUNTIME_MEMORY_TTL_MS = 15_000;
+
+export class FirestoreTransientError extends Error {
+  public readonly status?: number;
+  public readonly url: string;
+
+  constructor(message: string, url: string, status?: number) {
+    super(message);
+    this.name = 'FirestoreTransientError';
+    this.status = status;
+    this.url = url;
+  }
+}
+
+interface MemoryCacheEntry {
+  value: unknown;
+  expiresAt: number;
+}
+
+const firestoreMemoryCache = new Map<string, MemoryCacheEntry>();
+const inFlightFirestoreRequests = new Map<string, Promise<unknown>>();
+
+let activeOutboundCount = 0;
+const outboundWaitQueue: Array<() => void> = [];
+
+function getMemoryTtlMs(): number {
+  return process.env.NEXT_PHASE === 'phase-production-build'
+    ? BUILD_MEMORY_TTL_MS
+    : RUNTIME_MEMORY_TTL_MS;
+}
+
+/**
+ * Clears the short-lived process memory cache (called automatically by `/api/revalidate`
+ * so on-demand revalidation fetches fresh Firestore records immediately).
+ */
+export function clearFirestoreMemoryCache(): void {
+  firestoreMemoryCache.clear();
+}
+
+async function withOutboundSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeOutboundCount >= MAX_OUTBOUND_FIRESTORE_CONCURRENCY) {
+    await new Promise<void>((resolve) => {
+      outboundWaitQueue.push(resolve);
+    });
+  }
+  activeOutboundCount += 1;
+  try {
+    return await task();
+  } finally {
+    activeOutboundCount -= 1;
+    const next = outboundWaitQueue.shift();
+    if (next) next();
+  }
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Fetches JSON from Firestore REST API with:
+ * - Bounded outbound concurrency (prevents build/burst thundering-herd 429s & socket resets)
+ * - Exponential backoff retries on 408/429/5xx/network/timeout errors
+ * - Strict separation between HTTP 404 (returns `null`) and transient failures (throws `FirestoreTransientError`)
+ *   so Next.js NEVER silently bakes a transient Firestore hiccup into a cached HTTP 404 page!
+ */
+async function fetchFirestoreJson<T>(
   url: string,
   init: RequestInit & { next?: { revalidate?: number | false; tags?: string[] } },
-  timeoutMs = 15000,
+  timeoutMs = 20000,
 ): Promise<T | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  let lastError: FirestoreTransientError | null = null;
+
+  for (let attempt = 0; attempt < MAX_FIRESTORE_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      const baseDelay = 350 * Math.pow(2.4, attempt - 1);
+      const jitter = Math.floor(Math.random() * 180);
+      await sleep(baseDelay + jitter);
+    }
+
+    try {
+      const outcome = await withOutboundSlot(async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, {
+            ...init,
+            signal: controller.signal,
+          });
+
+          // Genuine missing Firestore document -> safe to return null
+          if (res.status === 404) {
+            return { kind: 'not_found' as const };
+          }
+
+          if (res.ok) {
+            const data = (await res.json()) as T;
+            return { kind: 'ok' as const, data };
+          }
+
+          return {
+            kind: 'http_error' as const,
+            status: res.status,
+            retryable: isRetryableStatus(res.status),
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+
+      if (outcome.kind === 'not_found') {
+        return null;
+      }
+      if (outcome.kind === 'ok') {
+        return outcome.data;
+      }
+
+      lastError = new FirestoreTransientError(
+        `Firestore REST returned HTTP ${outcome.status} for ${url}`,
+        url,
+        outcome.status,
+      );
+      if (!outcome.retryable) {
+        throw lastError;
+      }
+    } catch (err) {
+      if (err instanceof FirestoreTransientError && err.status && !isRetryableStatus(err.status)) {
+        throw err;
+      }
+      lastError =
+        err instanceof FirestoreTransientError
+          ? err
+          : new FirestoreTransientError(
+              `Firestore REST network/timeout error for ${url}: ${err instanceof Error ? err.message : String(err)}`,
+              url,
+            );
+    }
   }
+
+  throw (
+    lastError ??
+    new FirestoreTransientError(`Firestore REST failed after ${MAX_FIRESTORE_ATTEMPTS} attempts`, url)
+  );
+}
+
+/**
+ * Coalesces identical concurrent Firestore requests and caches successful results briefly
+ * in memory so `generateMetadata()` + `Page()` and parallel build workers never hammer
+ * Firestore with redundant identical requests. Never caches transient failures.
+ */
+async function withCoalescedMemoryCache<T>(
+  cacheKey: string,
+  loader: () => Promise<T>,
+): Promise<T> {
+  const now = Date.now();
+  const cached = firestoreMemoryCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.value as T;
+  }
+
+  const existing = inFlightFirestoreRequests.get(cacheKey);
+  if (existing) {
+    return (await existing) as T;
+  }
+
+  const promise = loader()
+    .then((result) => {
+      // Bound cache size cleanly so long-lived containers never grow unbounded
+      if (firestoreMemoryCache.size > 400) {
+        firestoreMemoryCache.clear();
+      }
+      firestoreMemoryCache.set(cacheKey, {
+        value: result,
+        expiresAt: Date.now() + getMemoryTtlMs(),
+      });
+      return result;
+    })
+    .finally(() => {
+      inFlightFirestoreRequests.delete(cacheKey);
+    });
+
+  inFlightFirestoreRequests.set(cacheKey, promise);
+  return promise;
 }
 
 async function fetchDefaultDocByPath(
@@ -240,15 +411,18 @@ async function fetchDefaultDocByPath(
   tags: string[] = ['curriculum'],
 ): Promise<Record<string, unknown> | null> {
   const cleanPath = relativeDocPath.replace(/^\/+/, '');
-  const url = `${FIRESTORE_DEFAULT_BASE}/${cleanPath}`;
-  const json = await fetchJsonWithTimeout<{
-    name?: string;
-    fields?: Record<string, unknown>;
-    updateTime?: string;
-  }>(url, {
-    next: { revalidate: CONTENT_REVALIDATE_SECONDS, tags },
+  const cacheKey = `doc:${cleanPath}`;
+  return withCoalescedMemoryCache(cacheKey, async () => {
+    const url = `${FIRESTORE_DEFAULT_BASE}/${cleanPath}`;
+    const json = await fetchFirestoreJson<{
+      name?: string;
+      fields?: Record<string, unknown>;
+      updateTime?: string;
+    }>(url, {
+      next: { revalidate: CONTENT_REVALIDATE_SECONDS, tags },
+    });
+    return json ? decodeFirestoreDoc(json) : null;
   });
-  return json ? decodeFirestoreDoc(json) : null;
 }
 
 async function runStructuredTaxonomyQuery(
@@ -256,28 +430,34 @@ async function runStructuredTaxonomyQuery(
   limit = 500,
   tags: string[] = ['taxonomy'],
 ): Promise<Array<Record<string, unknown>>> {
-  const rows = await fetchJsonWithTimeout<
-    Array<{
-      document?: { name?: string; fields?: Record<string, unknown>; updateTime?: string };
-    }>
-  >(`${FIRESTORE_DEFAULT_BASE}:runQuery`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId: 'taxonomy' }],
-        where: whereClause,
-        limit,
-      },
-    }),
-    next: { revalidate: CONTENT_REVALIDATE_SECONDS, tags },
+  const bodyObj = {
+    structuredQuery: {
+      from: [{ collectionId: 'taxonomy' }],
+      where: whereClause,
+      limit,
+    },
+  };
+  const bodyJson = JSON.stringify(bodyObj);
+  const cacheKey = `query:${bodyJson}`;
+
+  return withCoalescedMemoryCache(cacheKey, async () => {
+    const rows = await fetchFirestoreJson<
+      Array<{
+        document?: { name?: string; fields?: Record<string, unknown>; updateTime?: string };
+      }>
+    >(`${FIRESTORE_DEFAULT_BASE}:runQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: bodyJson,
+      next: { revalidate: CONTENT_REVALIDATE_SECONDS, tags },
+    });
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((r): r is { document: { name?: string; fields?: Record<string, unknown>; updateTime?: string } } =>
+        Boolean(r.document),
+      )
+      .map((r) => decodeFirestoreDoc(r.document));
   });
-  if (!Array.isArray(rows)) return [];
-  return rows
-    .filter((r): r is { document: { name?: string; fields?: Record<string, unknown>; updateTime?: string } } =>
-      Boolean(r.document),
-    )
-    .map((r) => decodeFirestoreDoc(r.document));
 }
 
 /**
@@ -312,12 +492,25 @@ async function runTaxonomyInQuery(
  * Targeted class hub query using the single composite index:
  * `taxonomy: classSlug (ASC), medium (ASC)` ->
  * `where('classSlug', '==', classSlug) AND where('medium', 'in', [lang, 'nil'])`.
+ * During build or when full taxonomy is already warm in memory, filters in-memory
+ * to avoid redundant `:runQuery` POST bursts.
  */
 async function runClassTaxonomyQuery(
   classSlug: string,
   lang: MediumId,
 ): Promise<Array<Record<string, unknown>>> {
   const cleanClass = classSlug.trim().toLowerCase();
+
+  // During build phase (or if getAllTaxonomyDocs is already cached), reuse the single full taxonomy fetch
+  if (process.env.NEXT_PHASE === 'phase-production-build') {
+    const allDocs = await getAllTaxonomyDocs();
+    return allDocs.filter((doc) => {
+      const docClass = String(doc.classSlug ?? '').toLowerCase();
+      const docMed = String(doc.medium ?? DEFAULT_LANG).toLowerCase();
+      return docClass === cleanClass && (docMed === lang || docMed === NIL_MEDIUM);
+    });
+  }
+
   return runStructuredTaxonomyQuery(
     {
       compositeFilter: {
@@ -1728,7 +1921,13 @@ export async function lookupLiveRouteRegistryDoc(
     normalized.replace(/^\/+/, '').replace(/\//g, '_'),
   ];
   for (const docId of candidateIds) {
-    const doc = await fetchDefaultDocByPath(`route_registry/${docId}`, ['route_registry']);
+    let doc: Record<string, unknown> | null = null;
+    try {
+      doc = await fetchDefaultDocByPath(`route_registry/${docId}`, ['route_registry']);
+    } catch {
+      // Best-effort redirect lookup after entity miss — never fail a genuine 404 page
+      continue;
+    }
     if (
       doc &&
       (doc.statusCode === 301 ||

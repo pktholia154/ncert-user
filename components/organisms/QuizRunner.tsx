@@ -29,6 +29,7 @@ interface QuizRunnerProps {
   questions: QuizQuestion[];
   notesHref?: string;
   solutionsHref?: string;
+  seoBankElementId?: string;
   children?: React.ReactNode;
 }
 
@@ -52,6 +53,7 @@ export function QuizRunner({
   questions,
   notesHref,
   solutionsHref,
+  seoBankElementId,
   children,
 }: QuizRunnerProps) {
   const quizzes = useMemo(
@@ -101,6 +103,18 @@ export function QuizRunner({
       active = false;
     };
   }, [chapterKey, quizIdsKey]);
+
+  // Hide the sibling SSR question bank only while the student is actively taking or reviewing a quiz
+  useEffect(() => {
+    if (!seoBankElementId || typeof document === 'undefined') return;
+    const bankEl = document.getElementById(seoBankElementId);
+    if (!bankEl) return;
+    const shouldHide = mode.view !== 'hub';
+    bankEl.hidden = shouldHide;
+    return () => {
+      bankEl.hidden = false;
+    };
+  }, [mode.view, seoBankElementId]);
 
   const availableTiers = useMemo(() => {
     const set = new Set<QuizTierId>();

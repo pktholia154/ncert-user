@@ -39,8 +39,16 @@ export async function GET(
     return NextResponse.redirect(`${getSiteBaseUrl()}/sitemaps/${cleanShard}.xml`, 301);
   }
 
-  const bundle = await getAllSitemapTaxonomyData();
-  const { manifest, shardsById } = buildSitemapShards(bundle);
+  let manifest: ReturnType<typeof buildSitemapShards>['manifest'] = [];
+  let shardsById: ReturnType<typeof buildSitemapShards>['shardsById'] = new Map();
+  try {
+    const bundle = await getAllSitemapTaxonomyData();
+    const built = buildSitemapShards(bundle);
+    manifest = built.manifest;
+    shardsById = built.shardsById;
+  } catch {
+    manifest = [];
+  }
 
   if (manifest.length === 0) {
     return new NextResponse('Sitemap temporarily unavailable', {

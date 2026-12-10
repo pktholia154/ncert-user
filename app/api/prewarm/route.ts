@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  checkAdminActionRateLimit,
   collectPrewarmPaths,
   prewarmUrls,
   resolveSafePrewarmOrigin,
@@ -27,6 +28,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Unauthorized. Sign in with a verified admin account to prewarm pages.' },
       { status: 401, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const rate = checkAdminActionRateLimit(`prewarm:${adminUser.uid}`, 10_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Prewarm recently triggered. Please wait a few seconds before retrying.' },
+      {
+        status: 429,
+        headers: { ...NO_STORE_HEADERS, 'Retry-After': String(rate.retryAfterSec) },
+      },
     );
   }
 

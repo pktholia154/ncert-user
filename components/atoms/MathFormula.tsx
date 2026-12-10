@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useMemo } from 'react';
 import { renderKatexToHtml } from '@/lib/content/math-markdown';
 
 interface MathFormulaProps {
@@ -9,9 +11,11 @@ interface MathFormulaProps {
 }
 
 /**
- * Deterministic server & client KaTeX + mhchem renderer.
- * Uses compact `html` output with an accessible `role="math"` label so math-heavy
- * NCERT chapters render crisply on byte 1 while staying far below Googlebot's 2 MB HTML cutoff.
+ * Deterministic SSR + client KaTeX + mhchem renderer.
+ * - Executes synchronously during SSR so search crawlers receive complete, zero-JS KaTeX HTML on byte 1.
+ * - As a client leaf island, Next.js serializes only the compact `latex` prop (~25 bytes) into Flight
+ *   payloads instead of double-escaping ~2.5 KB of rendered KaTeX markup per formula—keeping even
+ *   the heaviest math chapters safely below Googlebot's 2 MB HTML cutoff.
  */
 export function MathFormula({
   latex,
@@ -19,7 +23,10 @@ export function MathFormula({
   inlineContainer = false,
   className = '',
 }: MathFormulaProps) {
-  const html = renderKatexToHtml(latex, displayMode, { output: 'html' });
+  const html = useMemo(
+    () => renderKatexToHtml(latex, displayMode, { output: 'html' }),
+    [latex, displayMode],
+  );
   if (!html) return null;
 
   const ariaLabel = latex.trim().replace(/\s+/g, ' ').slice(0, 180);

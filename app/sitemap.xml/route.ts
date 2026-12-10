@@ -5,8 +5,13 @@ import { buildSitemapShards, renderSitemapIndexXml } from '@/lib/seo/sitemap';
 export const revalidate = 3600;
 
 export async function GET() {
-  const bundle = await getAllSitemapTaxonomyData();
-  const { manifest } = buildSitemapShards(bundle);
+  let manifest: ReturnType<typeof buildSitemapShards>['manifest'] = [];
+  try {
+    const bundle = await getAllSitemapTaxonomyData();
+    manifest = buildSitemapShards(bundle).manifest;
+  } catch {
+    manifest = [];
+  }
 
   // Never serve or edge-cache an empty 200 OK sitemap index during transient upstream outages.
   if (manifest.length === 0) {

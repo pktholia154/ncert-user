@@ -51,6 +51,9 @@ const nextConfig: NextConfig = {
       dynamic: 0,
       static: 0,
     },
+    staticGenerationRetryCount: 3,
+    staticGenerationMaxConcurrency: 4,
+    staticGenerationMinPagesPerWorker: 25,
   },
   async headers() {
     const htmlMissingChecks = [
@@ -61,6 +64,13 @@ const nextConfig: NextConfig = {
     ];
 
     return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
       {
         source: '/sw.js',
         headers: [
