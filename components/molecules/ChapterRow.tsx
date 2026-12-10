@@ -92,7 +92,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
         {publishedModules.has('overview') && (
           <Link
             href={overviewHref}
-            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border-[0.5px] border-solid border-blue-600 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-indigo-50 hover:text-indigo-800 dark:border-blue-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-blue-300 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
           >
             <BookOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{isHi ? 'सारांश' : 'Overview'}</span>
@@ -102,7 +102,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
         {publishedModules.has('notes') && (
           <Link
             href={notesHref}
-            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border-[0.5px] border-solid border-blue-600 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-indigo-50 hover:text-indigo-800 dark:border-blue-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-blue-300 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
           >
             <FileText className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{isHi ? 'नोट्स' : 'Notes'}</span>
@@ -112,7 +112,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
         {publishedModules.has('solutions') && (
           <Link
             href={solutionsHref}
-            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border-[0.5px] border-solid border-blue-600 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-indigo-50 hover:text-indigo-800 dark:border-blue-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-blue-300 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
           >
             <CheckCircle2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{isHi ? 'NCERT हल' : 'Solutions'}</span>
@@ -122,7 +122,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
         {publishedModules.has('important-questions') && (
           <Link
             href={impQsHref}
-            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border-[0.5px] border-solid border-blue-600 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-indigo-50 hover:text-indigo-800 dark:border-blue-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-blue-300 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0"
           >
             <HelpCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{isHi ? 'महत्वपूर्ण' : 'Imp. Qs'}</span>
@@ -132,7 +132,7 @@ export function ChapterRow({ chapter }: ChapterRowProps) {
         {publishedModules.has('quiz') && (
           <Link
             href={quizHref}
-            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0 sm:ml-auto"
+            className="inline-flex min-h-[32px] sm:min-h-[34px] items-center gap-1 rounded-lg border-[0.5px] border-solid border-blue-600 bg-slate-50 px-2.5 py-1 text-[11px] sm:text-xs font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-indigo-50 hover:text-indigo-800 dark:border-blue-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-blue-300 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-200 whitespace-nowrap shrink-0 sm:ml-auto"
           >
             <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
             <span>{isHi ? 'क्विज़' : 'Quiz'}</span>

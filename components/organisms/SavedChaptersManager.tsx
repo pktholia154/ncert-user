@@ -689,10 +689,10 @@ export function SavedChaptersManager({
                                   <Link
                                     key={mod.slug}
                                     href={`${baseChapterHref}/${mod.slug}`}
-                                    className={`inline-flex min-h-[28px] items-center rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                    className={`inline-flex min-h-[28px] items-center rounded-md border-[0.5px] border-solid border-blue-600 hover:border-blue-700 dark:border-blue-400 dark:hover:border-blue-300 px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                                       isLastReadMod
-                                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700 font-semibold dark:border-indigo-700/80 dark:bg-indigo-950/60 dark:text-indigo-300'
-                                        : 'border-slate-200/90 bg-slate-50/70 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50/60 hover:text-indigo-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:text-indigo-300'
+                                        ? 'bg-indigo-50 text-indigo-700 font-semibold dark:bg-indigo-950/60 dark:text-indigo-300'
+                                        : 'bg-slate-50/70 text-slate-600 hover:bg-indigo-50/60 hover:text-indigo-700 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:text-indigo-300'
                                     }`}
                                   >
                                     {isHi ? mod.labelHi : mod.labelEn}
