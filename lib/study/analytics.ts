@@ -1,3 +1,4 @@
+import { getMediumPrefix, isNonDefaultMedium } from '@/lib/i18n/languages';
 import type {
   BookmarkPriority,
   BookmarkRecord,
@@ -364,12 +365,15 @@ export function groupBookmarksByParentSubject(
   sortMode: 'syllabus' | 'priority' = 'syllabus',
 ): ParentSubjectBookmarkGroup[] {
   const byKey = new Map(catalogChapters.map((c) => [c.chapterKey, c]));
-  const byHref = new Map(
-    catalogChapters.map((c) => [
-      `/${c.medium}/${c.classSlug}/${c.subjectSlug}/${c.chapterSlug}`,
-      c,
-    ]),
-  );
+  const byHref = new Map<string, ChapterSummaryDTO>();
+  for (const c of catalogChapters) {
+    const prefix = getMediumPrefix(c.medium);
+    byHref.set(`${prefix}/${c.classSlug}/${c.subjectSlug}/${c.chapterSlug}`, c);
+    // Also index legacy `/en/...` path for seamless migration of previously saved bookmarks
+    if (!prefix) {
+      byHref.set(`/en/${c.classSlug}/${c.subjectSlug}/${c.chapterSlug}`, c);
+    }
+  }
   const progressByKey = new Map(progressList.map((p) => [p.chapterKey, p]));
 
   const groupsMap = new Map<
@@ -383,30 +387,64 @@ export function groupBookmarksByParentSubject(
   >();
 
   for (const bm of bookmarks) {
-    // Resolve canonical chapter metadata even when loaded from compact Firestore doc
-    const basePath = bm.href.split('/').slice(0, 5).join('/');
-    const matched = byKey.get(bm.chapterKey) ?? byHref.get(basePath) ?? null;
+    if (!bm || typeof bm !== 'object') continue;
+    const rawHref = typeof bm.href === 'string' && bm.href.trim() ? bm.href.trim() : '/';
+    const safeHref =
+      rawHref === '/en' || rawHref === '/en/'
+        ? '/'
+        : rawHref.startsWith('/en/')
+          ? rawHref.slice(3)
+          : rawHref;
+    const safeTitle =
+      typeof bm.title === 'string' && bm.title.trim() ? bm.title : 'NCERT Chapter';
+    const safeChapterKey =
+      typeof bm.chapterKey === 'string' && bm.chapterKey.trim()
+        ? bm.chapterKey
+        : typeof bm.id === 'string' && bm.id.trim()
+          ? bm.id
+          : '';
+    if (!safeChapterKey) continue;
+
+    // Resolve canonical chapter metadata for both 3-segment root & 4-segment regional chapter paths
+    const hrefParts = safeHref.split('/').filter(Boolean);
+    const hasLangPrefix = hrefParts.length > 0 && isNonDefaultMedium(hrefParts[0]);
+    const baseSegmentCount = hasLangPrefix ? 4 : 3;
+    const basePath =
+      hrefParts.length >= baseSegmentCount
+        ? `/${hrefParts.slice(0, baseSegmentCount).join('/')}`
+        : safeHref;
+    const matched = byKey.get(safeChapterKey) ?? byHref.get(basePath) ?? null;
 
     const subjectName =
       matched?.subjectName ||
-      bm.subjectName ||
-      inferSubjectFromHref(bm.href) ||
+      (typeof bm.subjectName === 'string' ? bm.subjectName : '') ||
+      inferSubjectFromHref(safeHref) ||
       'General Studies';
 
     const className =
       matched?.className ||
-      bm.className ||
-      inferClassFromHref(bm.href) ||
+      (typeof bm.className === 'string' ? bm.className : '') ||
+      inferClassFromHref(safeHref) ||
       'NCERT';
 
     const gradeNumber = parseGradeNumber(matched?.classSlug || className);
     const chapterNumber = matched?.number ?? 999;
     const bookTitle = matched?.bookTitle || subjectName;
-    const priority: BookmarkPriority = priorities[bm.chapterKey] ?? 'normal';
-    const note = notes[bm.chapterKey] ?? '';
+    const priority: BookmarkPriority = priorities[safeChapterKey] ?? 'normal';
+    const note = notes[safeChapterKey] ?? '';
+
+    const normalizedBookmark: BookmarkRecord = {
+      id: typeof bm.id === 'string' && bm.id ? bm.id : safeChapterKey,
+      chapterKey: safeChapterKey,
+      title: safeTitle,
+      href: safeHref,
+      subjectName,
+      className,
+      createdAtIso: typeof bm.createdAtIso === 'string' ? bm.createdAtIso : '',
+    };
 
     const item: GroupedBookmarkItem = {
-      bookmark: bm,
+      bookmark: normalizedBookmark,
       chapter: matched,
       subjectName,
       className,
@@ -443,7 +481,7 @@ export function groupBookmarksByParentSubject(
         }
         if (a.gradeNumber !== b.gradeNumber) return a.gradeNumber - b.gradeNumber;
         if (a.chapterNumber !== b.chapterNumber) return a.chapterNumber - b.chapterNumber;
-        return a.bookmark.title.localeCompare(b.bookmark.title);
+        return String(a.bookmark.title || '').localeCompare(String(b.bookmark.title || ''));
       });
 
       let highPriorityCount = 0;
@@ -485,8 +523,11 @@ function inferClassFromHref(href: string): string {
 
 function inferSubjectFromHref(href: string): string {
   const parts = href.split('/').filter(Boolean);
-  if (parts.length < 3) return '';
-  const raw = parts[2];
+  if (parts.length < 2) return '';
+  const hasPrefix = parts[0] === 'en' || isNonDefaultMedium(parts[0]);
+  const subjectIdx = hasPrefix ? 2 : 1;
+  const raw = parts[subjectIdx];
+  if (!raw) return '';
   return raw
     .split('-')
     .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))

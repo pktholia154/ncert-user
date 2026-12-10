@@ -14,6 +14,7 @@ import {
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { usePWAInstall } from '@/components/providers/PWAInstallProvider';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
+import { buildChapterUrl, buildHomeUrl } from '@/lib/i18n/languages';
 import { formatHumanDuration } from '@/lib/quiz/analytics';
 import type { MediumId } from '@/lib/types/curriculum';
 
@@ -170,7 +171,7 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
                 No chapters opened yet. Start reading any NCERT chapter to track progress here.
               </p>
               <Link
-                href={`/${medium}`}
+                href={buildHomeUrl(medium)}
                 className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
               >
                 Browse Published Chapters
@@ -182,7 +183,13 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
               {progressList.map((item) => (
                 <li key={item.chapterKey} className="py-2 first:pt-0 last:pb-0">
                   <Link
-                    href={`/${item.medium}/${item.classSlug}/${item.subjectSlug}/${item.chapterSlug}/${item.lastModule}`}
+                    href={buildChapterUrl(
+                      item.classSlug,
+                      item.subjectSlug,
+                      item.chapterSlug,
+                      item.lastModule,
+                      item.medium,
+                    )}
                     className="flex items-center justify-between gap-2.5 group"
                   >
                     <div className="min-w-0">

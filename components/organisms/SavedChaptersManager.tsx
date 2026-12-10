@@ -15,8 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
+import {
+  buildChapterUrl,
+  buildExploreUrl,
+  getMediumPrefix,
+  isNonDefaultMedium,
+} from '@/lib/i18n/languages';
 import { groupBookmarksByParentSubject, parseGradeNumber } from '@/lib/study/analytics';
-import type { ChapterSummaryDTO, MediumId, ModuleSlug } from '@/lib/types/curriculum';
+import type { ChapterSummaryDTO, ContentMedium, MediumId, ModuleSlug } from '@/lib/types/curriculum';
 
 interface SavedChaptersManagerProps {
   medium: MediumId;
@@ -38,23 +44,30 @@ function deriveBaseChapterHref(
   fallbackHref: string,
 ): string | null {
   if (chapter) {
-    return `/${chapter.medium}/${chapter.classSlug}/${chapter.subjectSlug}/${chapter.chapterSlug}`;
+    return `${getMediumPrefix(chapter.medium)}/${chapter.classSlug}/${chapter.subjectSlug}/${chapter.chapterSlug}`;
   }
-  const parts = fallbackHref.split('/').filter(Boolean);
-  if (parts.length >= 4) {
+  const clean = fallbackHref.startsWith('/en/') ? fallbackHref.slice(3) : fallbackHref;
+  const parts = clean.split('/').filter(Boolean);
+  if (parts.length >= 4 && isNonDefaultMedium(parts[0])) {
     return `/${parts.slice(0, 4).join('/')}`;
+  }
+  if (parts.length >= 3 && !isNonDefaultMedium(parts[0])) {
+    return `/${parts.slice(0, 3).join('/')}`;
   }
   return null;
 }
 
 function deriveChapterMetaFromHref(href: string, fallbackMedium: MediumId) {
-  const parts = href.split('/').filter(Boolean);
-  const med: MediumId = parts[0] === 'hi' ? 'hi' : fallbackMedium;
+  const clean = href.startsWith('/en/') ? href.slice(3) : href;
+  const parts = clean.split('/').filter(Boolean);
+  const hasPrefix = parts.length > 0 && isNonDefaultMedium(parts[0]);
+  const med: ContentMedium = hasPrefix ? (parts[0] as MediumId) : fallbackMedium;
+  const offset = hasPrefix ? 1 : 0;
   return {
     medium: med,
-    classSlug: parts[1] || 'class',
-    subjectSlug: parts[2] || 'subject',
-    chapterSlug: parts[3] || 'chapter',
+    classSlug: parts[offset] || 'class',
+    subjectSlug: parts[offset + 1] || 'subject',
+    chapterSlug: parts[offset + 2] || 'chapter',
   };
 }
 
@@ -244,7 +257,13 @@ export function SavedChaptersManager({
                 const saved = isBookmarked(ch.chapterKey);
                 const gradeNum = parseGradeNumber(ch.classSlug || ch.className);
                 const classCode = gradeNum < 99 ? String(gradeNum).padStart(2, '0') : 'NC';
-                const href = `/${ch.medium}/${ch.classSlug}/${ch.subjectSlug}/${ch.chapterSlug}/overview`;
+                const href = buildChapterUrl(
+                  ch.classSlug,
+                  ch.subjectSlug,
+                  ch.chapterSlug,
+                  'overview',
+                  ch.medium,
+                );
                 return (
                   <div
                     key={ch.chapterKey}
@@ -322,7 +341,13 @@ export function SavedChaptersManager({
                   ·
                 </span>
                 <Link
-                  href={`/${latestReading.medium}/${latestReading.classSlug}/${latestReading.subjectSlug}/${latestReading.chapterSlug}/${latestReading.lastModule}`}
+                  href={buildChapterUrl(
+                    latestReading.classSlug,
+                    latestReading.subjectSlug,
+                    latestReading.chapterSlug,
+                    latestReading.lastModule,
+                    latestReading.medium,
+                  )}
                   className="font-medium text-slate-900 hover:text-indigo-700 dark:text-slate-100 dark:hover:text-indigo-300 truncate"
                 >
                   {latestReading.chapterTitle}
@@ -339,7 +364,13 @@ export function SavedChaptersManager({
                   toggleBookmark({
                     chapterKey: latestReading.chapterKey,
                     title: latestReading.chapterTitle,
-                    href: `/${latestReading.medium}/${latestReading.classSlug}/${latestReading.subjectSlug}/${latestReading.chapterSlug}/${latestReading.lastModule}`,
+                    href: buildChapterUrl(
+                      latestReading.classSlug,
+                      latestReading.subjectSlug,
+                      latestReading.chapterSlug,
+                      latestReading.lastModule,
+                      latestReading.medium,
+                    ),
                     subjectName: latestReading.subjectName,
                     className: latestReading.className,
                   })
@@ -352,7 +383,13 @@ export function SavedChaptersManager({
               </button>
             )}
             <Link
-              href={`/${latestReading.medium}/${latestReading.classSlug}/${latestReading.subjectSlug}/${latestReading.chapterSlug}/${latestReading.lastModule}`}
+              href={buildChapterUrl(
+                latestReading.classSlug,
+                latestReading.subjectSlug,
+                latestReading.chapterSlug,
+                latestReading.lastModule,
+                latestReading.medium,
+              )}
               className="inline-flex min-h-[30px] items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 whitespace-nowrap"
             >
               <span>{isHi ? 'जारी रखें' : 'Resume'}</span>
@@ -386,7 +423,7 @@ export function SavedChaptersManager({
               <span>{isHi ? 'अध्याय चुनें' : 'Add Chapters'}</span>
             </button>
             <Link
-              href={`/${medium}/explore`}
+              href={buildExploreUrl(medium)}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
               <span>{isHi ? 'एक्सप्लोर देखें' : 'Browse Explore'}</span>

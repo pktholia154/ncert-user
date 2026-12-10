@@ -10,13 +10,28 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { sanitizeFirestoreId } from '@/lib/firebase/validation';
+import {
+  DEFAULT_LANG,
+  LANG_STORAGE_KEY,
+  SUPPORTED_MEDIUMS,
+  isContentMedium,
+  normalizePreferredLang,
+} from '@/lib/i18n/languages';
+import {
+  forceCleanWorkspaceReload,
+  isVersionOrChunkError,
+  triggerSeamlessVersionReload,
+} from '@/lib/pwa/version-recovery';
 import { toLocalDateKey } from '@/lib/study/analytics';
 import type {
   BookmarkPriority,
   BookmarkRecord,
+  CatalogManifestResponse,
   ChapterReadingStatus,
+  ContentMedium,
   MediumId,
   ModuleSlug,
   QuizAttemptRecord,
@@ -35,7 +50,15 @@ const STORAGE_KEYS = {
   bookmarkNotes: 'ncert_plus_bookmark_notes_v1',
   studyGoal: 'ncert_plus_study_goal_v1',
   activityDates: 'ncert_plus_activity_dates_v1',
+  catalogCache: 'ncert_catalog_manifest_v1',
 };
+
+const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CachedCatalogEnvelope {
+  fetchedAt: number;
+  data: CatalogManifestResponse;
+}
 
 const DEFAULT_STUDY_GOAL: StudyGoalSettings = {
   dailyTarget: 2,
@@ -43,6 +66,24 @@ const DEFAULT_STUDY_GOAL: StudyGoalSettings = {
 };
 
 type ThemeMode = 'light' | 'dark';
+
+const THEME_SURFACE_COLOR: Record<ThemeMode, string> = {
+  light: '#ffffff',
+  dark: '#0b1120',
+};
+
+function syncDocumentTheme(mode: ThemeMode): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('dark', mode === 'dark');
+  root.style.colorScheme = mode;
+
+  const color = THEME_SURFACE_COLOR[mode];
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  metas.forEach((meta) => {
+    meta.setAttribute('content', color);
+  });
+}
 
 type FirebaseRuntimeModules = {
   authMod: typeof import('firebase/auth');
@@ -53,6 +94,11 @@ type FirebaseRuntimeModules = {
 interface StudyContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
+  activeLang: MediumId;
+  langHydrated: boolean;
+  setActiveLang: (lang: MediumId) => void;
+  catalog: CatalogManifestResponse | null;
+  availableMediums: MediumId[];
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
@@ -98,14 +144,175 @@ interface StudyContextValue {
 
 const StudyContext = createContext<StudyContextValue | null>(null);
 
+const VALID_MODULES = new Set<ModuleSlug>([
+  'overview',
+  'notes',
+  'solutions',
+  'important-questions',
+  'quiz',
+]);
+
+const VALID_TIERS = new Set<QuizTierId>(['foundation', 'board', 'competitive']);
+
+function normalizeStoredHref(raw: unknown): string {
+  if (typeof raw !== 'string') return '/';
+  const trimmed = raw.trim();
+  if (!trimmed) return '/';
+  if (trimmed === '/en' || trimmed === '/en/') return '/';
+  if (trimmed.startsWith('/en/')) return trimmed.slice(3) || '/';
+  return trimmed;
+}
+
 function safeReadLocal<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as T | null;
+    if (parsed === null || parsed === undefined) return fallback;
+    if (Array.isArray(fallback) && !Array.isArray(parsed)) return fallback;
+    if (
+      typeof fallback === 'object' &&
+      fallback !== null &&
+      !Array.isArray(fallback) &&
+      (typeof parsed !== 'object' || Array.isArray(parsed))
+    ) {
+      return fallback;
+    }
+    return parsed;
   } catch {
     return fallback;
   }
+}
+
+function safeReadLocalArray<T>(
+  key: string,
+  sanitize: (item: unknown) => T | null,
+): T[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const clean: T[] = [];
+    for (const entry of parsed) {
+      const normalized = sanitize(entry);
+      if (normalized) clean.push(normalized);
+    }
+    return clean;
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeProgressRecord(raw: unknown): StudyProgressRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const chapterKey = typeof r.chapterKey === 'string' ? r.chapterKey.trim() : '';
+  if (!chapterKey) return null;
+  const lastModule: ModuleSlug =
+    typeof r.lastModule === 'string' && VALID_MODULES.has(r.lastModule as ModuleSlug)
+      ? (r.lastModule as ModuleSlug)
+      : 'overview';
+  const pct = typeof r.percentComplete === 'number' && Number.isFinite(r.percentComplete)
+    ? Math.max(0, Math.min(100, Math.round(r.percentComplete)))
+    : 0;
+  const medium: ContentMedium =
+    typeof r.medium === 'string' && isContentMedium(r.medium)
+      ? (r.medium.toLowerCase() as ContentMedium)
+      : DEFAULT_LANG;
+  return {
+    chapterKey,
+    medium,
+    classSlug: typeof r.classSlug === 'string' ? r.classSlug : '',
+    subjectSlug: typeof r.subjectSlug === 'string' ? r.subjectSlug : '',
+    chapterSlug: typeof r.chapterSlug === 'string' ? r.chapterSlug : '',
+    chapterTitle: typeof r.chapterTitle === 'string' && r.chapterTitle ? r.chapterTitle : 'NCERT Chapter',
+    subjectName: typeof r.subjectName === 'string' ? r.subjectName : '',
+    className: typeof r.className === 'string' ? r.className : '',
+    lastModule,
+    percentComplete: pct,
+    completed: Boolean(r.completed),
+    updatedAtIso:
+      typeof r.updatedAtIso === 'string' && r.updatedAtIso
+        ? r.updatedAtIso
+        : new Date().toISOString(),
+  };
+}
+
+function sanitizeBookmarkRecord(raw: unknown): BookmarkRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const chapterKey =
+    typeof r.chapterKey === 'string' && r.chapterKey.trim()
+      ? r.chapterKey.trim()
+      : typeof r.id === 'string' && r.id.trim()
+        ? r.id.trim()
+        : '';
+  if (!chapterKey) return null;
+  return {
+    id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : chapterKey,
+    chapterKey,
+    title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'NCERT Chapter',
+    href: normalizeStoredHref(r.href),
+    subjectName: typeof r.subjectName === 'string' ? r.subjectName : '',
+    className: typeof r.className === 'string' ? r.className : '',
+    createdAtIso: typeof r.createdAtIso === 'string' ? r.createdAtIso : '',
+  };
+}
+
+function sanitizeQuizAttemptRecord(raw: unknown): QuizAttemptRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : '';
+  const chapterKey = typeof r.chapterKey === 'string' && r.chapterKey.trim() ? r.chapterKey.trim() : '';
+  if (!id || !chapterKey) return null;
+  const tier: QuizTierId =
+    typeof r.tier === 'string' && VALID_TIERS.has(r.tier as QuizTierId)
+      ? (r.tier as QuizTierId)
+      : 'foundation';
+  const total = typeof r.total === 'number' && Number.isFinite(r.total) ? Math.max(1, Math.round(r.total)) : 1;
+  const score =
+    typeof r.score === 'number' && Number.isFinite(r.score)
+      ? Math.max(0, Math.min(total, Math.round(r.score)))
+      : 0;
+  const accuracyPercent =
+    typeof r.accuracyPercent === 'number' && Number.isFinite(r.accuracyPercent)
+      ? Math.max(0, Math.min(100, Math.round(r.accuracyPercent)))
+      : Math.round((score / total) * 100);
+  return {
+    id,
+    chapterKey,
+    chapterTitle:
+      typeof r.chapterTitle === 'string' && r.chapterTitle.trim()
+        ? r.chapterTitle
+        : chapterKey.replace(/_/g, ' '),
+    quizId: typeof r.quizId === 'string' ? r.quizId : undefined,
+    quizTitle: typeof r.quizTitle === 'string' ? r.quizTitle : undefined,
+    tier,
+    score,
+    total,
+    wrongCount: typeof r.wrongCount === 'number' ? r.wrongCount : undefined,
+    skippedCount: typeof r.skippedCount === 'number' ? r.skippedCount : undefined,
+    durationSeconds: typeof r.durationSeconds === 'number' ? r.durationSeconds : undefined,
+    accuracyPercent,
+    createdAtIso: typeof r.createdAtIso === 'string' ? r.createdAtIso : '',
+  };
+}
+
+function safeReadStudyGoal(): StudyGoalSettings {
+  const raw = safeReadLocal<Partial<StudyGoalSettings>>(STORAGE_KEYS.studyGoal, DEFAULT_STUDY_GOAL);
+  return {
+    dailyTarget:
+      typeof raw.dailyTarget === 'number' && Number.isFinite(raw.dailyTarget)
+        ? Math.max(1, Math.min(10, Math.round(raw.dailyTarget)))
+        : DEFAULT_STUDY_GOAL.dailyTarget,
+    focusClassSlug:
+      typeof raw.focusClassSlug === 'string' && raw.focusClassSlug.trim()
+        ? raw.focusClassSlug
+        : DEFAULT_STUDY_GOAL.focusClassSlug,
+  };
 }
 
 function safeWriteLocal<T>(key: string, value: T): void {
@@ -128,32 +335,77 @@ function safeRemoveLocal(key: string): void {
 
 class FirestoreErrorBoundary extends Component<
   { children: React.ReactNode },
-  { hasError: boolean; message: string }
+  { hasError: boolean; recovering: boolean; message: string }
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, recovering: false, message: '' };
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error.message };
+    return {
+      hasError: true,
+      recovering: isVersionOrChunkError(error),
+      message: error?.message || '',
+    };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Workspace boundary caught error:', error);
+    if (isVersionOrChunkError(error)) {
+      void triggerSeamlessVersionReload().then((reloaded) => {
+        if (!reloaded) {
+          this.setState({ recovering: false });
+        }
+      });
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.state.recovering) {
+        return (
+          <div className="mx-auto my-16 max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <RefreshCw
+              className="mx-auto h-6 w-6 animate-spin text-indigo-600 dark:text-indigo-400"
+              aria-hidden="true"
+            />
+            <h2 className="mt-3 font-display text-base font-semibold">
+              Updating to Latest Version
+            </h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              Refreshing your study workspace automatically. Your saved progress stays preserved.
+            </p>
+          </div>
+        );
+      }
+
       return (
-        <div className="mx-auto my-12 max-w-xl rounded-xl border border-rose-200 bg-rose-50 p-6 text-slate-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-slate-100">
-          <h2 className="font-display text-lg font-semibold">Study Workspace Recovery</h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            A data synchronization issue occurred. Your offline study progress remains preserved.
+        <div className="mx-auto my-12 max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-base sm:text-lg font-semibold">
+            Workspace Refresh Needed
+          </h2>
+          <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            An app update or temporary loading issue interrupted this screen. Your offline study
+            progress and bookmarks remain safely preserved.
           </p>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false, message: '' })}
-            className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            Continue Studying
-          </button>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void forceCleanWorkspaceReload()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Refresh &amp; Continue</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, recovering: false, message: '' })}
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            >
+              Retry
+            </button>
+          </div>
         </div>
       );
     }
@@ -163,6 +415,9 @@ class FirestoreErrorBoundary extends Component<
 
 export function StudyAppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [activeLang, setActiveLangState] = useState<MediumId>(DEFAULT_LANG);
+  const [langHydrated, setLangHydrated] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogManifestResponse | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -324,9 +579,13 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
           const items: StudyProgressRecord[] = snap.docs
             .map((d) => {
               const data = d.data();
+              const rawMed = typeof data.medium === 'string' ? data.medium.toLowerCase() : DEFAULT_LANG;
+              const safeMedium: ContentMedium = isContentMedium(rawMed)
+                ? (rawMed as ContentMedium)
+                : DEFAULT_LANG;
               return {
                 chapterKey: String(data.chapterKey ?? d.id),
-                medium: (data.medium === 'hi' ? 'hi' : 'en') as MediumId,
+                medium: safeMedium,
                 classSlug: String(data.classSlug ?? ''),
                 subjectSlug: String(data.subjectSlug ?? ''),
                 chapterSlug: String(data.chapterSlug ?? ''),
@@ -366,7 +625,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
           fsMod.limit(50),
         ),
         (snap) => {
-          const existingLocal = safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []);
+          const existingLocal = safeReadLocalArray(STORAGE_KEYS.bookmarks, sanitizeBookmarkRecord);
           const localMetaByKey = new Map(existingLocal.map((b) => [b.chapterKey, b]));
           const items: BookmarkRecord[] = snap.docs.map((d) => {
             const data = d.data();
@@ -376,7 +635,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
               id: d.id,
               chapterKey: key,
               title: String(data.title ?? ''),
-              href: String(data.href ?? '/en'),
+              href: normalizeStoredHref(data.href),
               subjectName: prev?.subjectName || '',
               className: prev?.className || '',
               createdAtIso:
@@ -453,27 +712,84 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     const isDarkDom = document.documentElement.classList.contains('dark');
     const savedTheme = safeReadLocal<ThemeMode | null>(STORAGE_KEYS.theme, null);
     const initial: ThemeMode = savedTheme ?? (isDarkDom ? 'dark' : 'light');
-    document.documentElement.classList.toggle('dark', initial === 'dark');
+    syncDocumentTheme(initial);
+
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    const handleSystemThemeChange = (e: MediaQueryListEvent) => {
+      const explicitTheme = safeReadLocal<ThemeMode | null>(STORAGE_KEYS.theme, null);
+      if (explicitTheme) return;
+      const next: ThemeMode = e.matches ? 'dark' : 'light';
+      syncDocumentTheme(next);
+      setTheme(next);
+    };
+    if (mediaQuery && typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleSystemThemeChange);
+    }
 
     const hasPriorAuthSession =
       safeReadLocal<string | null>(STORAGE_KEYS.authSession, null) === '1';
 
+    let storedLang: MediumId = DEFAULT_LANG;
+    try {
+      storedLang = normalizePreferredLang(window.localStorage.getItem(LANG_STORAGE_KEY));
+    } catch {
+      storedLang = DEFAULT_LANG;
+    }
+
+    const cachedCatalog = safeReadLocal<CachedCatalogEnvelope | null>(
+      STORAGE_KEYS.catalogCache,
+      null,
+    );
+    const hasFreshCatalog =
+      Boolean(cachedCatalog?.data?.items) &&
+      typeof cachedCatalog?.fetchedAt === 'number' &&
+      Date.now() - cachedCatalog.fetchedAt < CATALOG_CACHE_TTL_MS;
+
     queueMicrotask(() => {
       if (!active) return;
       setTheme(initial);
-      setProgressList(safeReadLocal<StudyProgressRecord[]>(STORAGE_KEYS.progress, []));
-      setBookmarks(safeReadLocal<BookmarkRecord[]>(STORAGE_KEYS.bookmarks, []));
+      setActiveLangState(storedLang);
+      setLangHydrated(true);
+      if (cachedCatalog?.data && Array.isArray(cachedCatalog.data.items)) {
+        setCatalog(cachedCatalog.data);
+      }
+      setProgressList(safeReadLocalArray(STORAGE_KEYS.progress, sanitizeProgressRecord));
+      setBookmarks(safeReadLocalArray(STORAGE_KEYS.bookmarks, sanitizeBookmarkRecord));
       setBookmarkPriorities(
         safeReadLocal<Record<string, BookmarkPriority>>(STORAGE_KEYS.bookmarkPriorities, {}),
       );
       setBookmarkNotes(safeReadLocal<Record<string, string>>(STORAGE_KEYS.bookmarkNotes, {}));
-      setStudyGoal(safeReadLocal<StudyGoalSettings>(STORAGE_KEYS.studyGoal, DEFAULT_STUDY_GOAL));
-      setActivityDates(safeReadLocal<string[]>(STORAGE_KEYS.activityDates, []));
-      setQuizAttempts(safeReadLocal<QuizAttemptRecord[]>(STORAGE_KEYS.attempts, []));
+      setStudyGoal(safeReadStudyGoal());
+      setActivityDates(
+        safeReadLocalArray(STORAGE_KEYS.activityDates, (v) =>
+          typeof v === 'string' && v.trim() ? v.trim() : null,
+        ),
+      );
+      setQuizAttempts(safeReadLocalArray(STORAGE_KEYS.attempts, sanitizeQuizAttemptRecord));
       if (!hasPriorAuthSession) {
         setAuthReady(true);
       }
     });
+
+    // Load single CDN-cached lightweight catalog manifest (0 Firestore reads per visitor)
+    if (!hasFreshCatalog) {
+      void fetch('/api/catalog', { cache: 'default' })
+        .then((res) => (res.ok ? (res.json() as Promise<CatalogManifestResponse>) : null))
+        .then((data) => {
+          if (!active || !data || !Array.isArray(data.items)) return;
+          setCatalog(data);
+          safeWriteLocal<CachedCatalogEnvelope>(STORAGE_KEYS.catalogCache, {
+            fetchedAt: Date.now(),
+            data,
+          });
+        })
+        .catch(() => {
+          // Offline or transient network error: keep cached catalog intact
+        });
+    }
 
     // Strip marketing & PWA launch tracking params without reload (Pillar 3)
     try {
@@ -510,6 +826,9 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     const currentUnsubs = unsubRef.current;
     return () => {
       active = false;
+      if (mediaQuery && typeof mediaQuery.removeEventListener === 'function') {
+        mediaQuery.removeEventListener('change', handleSystemThemeChange);
+      }
       currentUnsubs.auth?.();
       currentUnsubs.progress?.();
       currentUnsubs.bookmarks?.();
@@ -522,10 +841,32 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [ensureFirebaseActivated]);
 
+  const setActiveLang = useCallback((nextLang: MediumId) => {
+    const normalized = normalizePreferredLang(nextLang);
+    setActiveLangState(normalized);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, normalized);
+      } catch {
+        // Ignore storage quota / private mode errors
+      }
+    }
+  }, []);
+
+  const availableMediums = useMemo<MediumId[]>(() => {
+    const set = new Set<MediumId>([DEFAULT_LANG]);
+    if (catalog?.availableMediums) {
+      for (const m of catalog.availableMediums) {
+        set.add(normalizePreferredLang(m));
+      }
+    }
+    return SUPPORTED_MEDIUMS.filter((m) => set.has(m));
+  }, [catalog]);
+
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next: ThemeMode = prev === 'light' ? 'dark' : 'light';
-      document.documentElement.classList.toggle('dark', next === 'dark');
+      syncDocumentTheme(next);
       safeWriteLocal(STORAGE_KEYS.theme, next);
       return next;
     });
@@ -627,7 +968,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
                 await fsMod.setDoc(ref, {
                   userId: user.uid,
                   chapterKey: safeKey,
-                  medium: entry.medium === 'hi' ? 'hi' : 'en',
+                  medium: isContentMedium(entry.medium) ? entry.medium : DEFAULT_LANG,
                   classSlug: (entry.classSlug || 'class').trim().slice(0, 64) || 'class',
                   subjectSlug: (entry.subjectSlug || 'subject').trim().slice(0, 64) || 'subject',
                   chapterSlug: (entry.chapterSlug || safeKey).trim().slice(0, 128) || safeKey,
@@ -751,7 +1092,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
                 userId: user.uid,
                 chapterKey: safeId,
                 title: (item.title || 'NCERT Chapter').trim().slice(0, 180) || 'NCERT Chapter',
-                href: (item.href || '/en').trim().slice(0, 256) || '/en',
+                href: normalizeStoredHref(item.href).slice(0, 256) || '/',
                 createdAt: fsMod.serverTimestamp(),
               });
             }
@@ -942,6 +1283,11 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       theme,
       toggleTheme,
+      activeLang,
+      langHydrated,
+      setActiveLang,
+      catalog,
+      availableMediums,
       user,
       authReady,
       signingIn,
@@ -969,6 +1315,11 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     [
       theme,
       toggleTheme,
+      activeLang,
+      langHydrated,
+      setActiveLang,
+      catalog,
+      availableMediums,
       user,
       authReady,
       signingIn,

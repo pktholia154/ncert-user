@@ -8,7 +8,7 @@ export async function GET() {
         details: [
           {
             appID: 'TEAMID.com.ncertplus.studio',
-            paths: ['/en/*', '/hi/*'],
+            paths: ['NOT /api/*', '/*'],
           },
         ],
       },

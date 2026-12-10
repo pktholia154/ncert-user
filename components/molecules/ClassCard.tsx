@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
+import { buildClassUrl } from '@/lib/i18n/languages';
 import type { ClassDTO, MediumId } from '@/lib/types/curriculum';
 
 interface ClassCardProps {
@@ -13,7 +14,7 @@ export function ClassCard({ medium, classItem }: ClassCardProps) {
   const isHi = medium === 'hi';
   return (
     <Link
-      href={`/${medium}/${classItem.slug}`}
+      href={buildClassUrl(classItem.slug, medium)}
       className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 transition-all duration-150 hover:border-indigo-300 hover:shadow-xs dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
     >
       <GeneratedEmblem

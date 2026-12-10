@@ -13,15 +13,15 @@ export default function manifest(): ExtendedManifest {
   return {
     id: '/',
     name: SITE_NAME,
-    short_name: 'NCERT+',
+    short_name: 'NCERT-ED',
     description:
       'Study official NCERT textbooks with structured revision notes, KaTeX formulas, step-by-step solutions, and tiered MCQ quizzes.',
-    start_url: '/en',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
     background_color: '#ffffff',
-    theme_color: '#0f172a',
+    theme_color: '#ffffff',
     categories: ['education', 'books'],
     launch_handler: {
       client_mode: ['focus-existing', 'auto'],

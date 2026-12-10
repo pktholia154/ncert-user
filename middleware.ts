@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { NON_DEFAULT_MEDIUMS } from '@/lib/i18n/languages';
 
 const CANONICAL_HOST = 'ncert-ed.com';
 const MIRROR_HOSTS = new Set([
@@ -6,6 +7,8 @@ const MIRROR_HOSTS = new Set([
   'ncert-plus.web.app',
   'ncert-plus.firebaseapp.com',
 ]);
+
+const NON_DEFAULT_MEDIUM_SET = new Set<string>(NON_DEFAULT_MEDIUMS);
 
 const MARKETING_PARAMS = [
   'utm_source',
@@ -27,12 +30,70 @@ function getEffectiveHost(request: NextRequest): string {
   return rawHost.split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
 }
 
+const MODULE_ALIAS_REDIRECTS: Record<string, string> = {
+  'revision-notes': 'notes',
+  'ncert-solutions': 'solutions',
+  'mcq-quiz': 'quiz',
+};
+
+/**
+ * Computes permanent canonical path normalization in a single hop:
+ * - `/en` -> `/` and `/en/*` -> `/*` (English lives permanently at root)
+ * - lowercase & strip trailing slash on non-root paths
+ * - 3-segment chapter URLs (`/class-10/math/ch-1` or `/hi/class-10/math/ch-1`) -> `.../overview`
+ * - legacy module aliases (`revision-notes`, `ncert-solutions`, `mcq-quiz`) -> canonical slugs
+ */
+function computeCanonicalPathname(rawPathname: string): {
+  targetPath: string;
+  changed: boolean;
+} {
+  let path = rawPathname;
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.replace(/\/+$/, '');
+  }
+  path = path.toLowerCase();
+
+  // Strip legacy `/en` prefix -> permanent root `/` or `/*`
+  if (path === '/en') {
+    path = '/';
+  } else if (path.startsWith('/en/')) {
+    path = path.slice(3) || '/';
+  }
+
+  // Canonicalize legacy 3-segment chapter root URLs to `.../overview`
+  // and collapse legacy module aliases in the exact same single 301 hop
+  const parts = path.split('/').filter(Boolean);
+  if (parts.length === 3 && /^class-\d+$/.test(parts[0])) {
+    path = `/${parts[0]}/${parts[1]}/${parts[2]}/overview`;
+  } else if (
+    parts.length === 4 &&
+    NON_DEFAULT_MEDIUM_SET.has(parts[0]) &&
+    /^class-\d+$/.test(parts[1])
+  ) {
+    path = `/${parts[0]}/${parts[1]}/${parts[2]}/${parts[3]}/overview`;
+  } else if (parts.length === 4 && /^class-\d+$/.test(parts[0]) && MODULE_ALIAS_REDIRECTS[parts[3]]) {
+    path = `/${parts[0]}/${parts[1]}/${parts[2]}/${MODULE_ALIAS_REDIRECTS[parts[3]]}`;
+  } else if (
+    parts.length === 5 &&
+    NON_DEFAULT_MEDIUM_SET.has(parts[0]) &&
+    /^class-\d+$/.test(parts[1]) &&
+    MODULE_ALIAS_REDIRECTS[parts[4]]
+  ) {
+    path = `/${parts[0]}/${parts[1]}/${parts[2]}/${parts[3]}/${MODULE_ALIAS_REDIRECTS[parts[4]]}`;
+  }
+
+  return {
+    targetPath: path,
+    changed: path !== rawPathname,
+  };
+}
+
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   const effectiveHost = getEffectiveHost(request);
   const isRawOriginHost = effectiveHost.endsWith('.run.app');
 
-  // Skip static assets, PWA manifest/SW/icons, OG image generator, and API routes
+  // Skip static assets, PWA manifest/SW/icons, OG image generator, sitemaps, and API routes
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/') ||
@@ -41,6 +102,7 @@ export function middleware(request: NextRequest) {
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/sitemaps/') ||
     pathname === '/robots.txt' ||
+    pathname === '/indexnow-key.txt' ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/sw.js' ||
     pathname === '/apple-touch-icon.png' ||
@@ -51,36 +113,15 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 1. Dynamically normalize legacy medium-less `/class-{n}...` URLs via single-hop 301
-  if (/^\/class-\d+(\/|$)/i.test(pathname)) {
-    const cleanLegacyPath = pathname.replace(/\/+$/, '').toLowerCase();
-    const parts = cleanLegacyPath.split('/').filter(Boolean);
-    // Legacy chapter root `/class-N/subject/chapter-slug` redirects to `/en/.../overview`
-    const targetPath =
-      parts.length === 3
-        ? `/en${cleanLegacyPath}/overview`
-        : `/en${cleanLegacyPath}`;
-
-    if (MIRROR_HOSTS.has(effectiveHost)) {
-      return NextResponse.redirect(new URL(`https://${CANONICAL_HOST}${targetPath}`), 301);
-    }
-    const targetUrl = request.nextUrl.clone();
-    targetUrl.pathname = targetPath;
-    return NextResponse.redirect(targetUrl, 301);
-  }
-
-  // 2. Single-hop 301/308 mirror-domain lock + URL normalization + root `/en` canonicalization
+  // 1. Single-hop 301 mirror-domain lock + permanent URL normalization
   //    (www.ncert-ed.com / *.web.app / *.firebaseapp.com -> https://ncert-ed.com,
-  //     `/` -> `/en`, lowercase path, strip trailing slash, strip ?page=1)
+  //     /en/* -> /*, lowercase path, strip trailing slash, strip ?page=1,
+  //     3-segment chapter URLs -> .../overview, legacy module aliases -> canonical slugs)
   const isMirrorHost = MIRROR_HOSTS.has(effectiveHost);
-  const isRootPath = pathname === '/';
-  const hasUppercase = /[A-Z]/.test(pathname);
-  const hasTrailingSlash = pathname.length > 1 && pathname.endsWith('/');
+  const { targetPath, changed: pathChanged } = computeCanonicalPathname(pathname);
   const hasPageOne = searchParams.get('page') === '1';
 
-  if (isMirrorHost || isRootPath || hasUppercase || hasTrailingSlash || hasPageOne) {
-    const normalizedPath = (hasTrailingSlash ? pathname.slice(0, -1) : pathname).toLowerCase();
-    const targetPath = normalizedPath === '/' ? '/en' : normalizedPath;
+  if (isMirrorHost || pathChanged || hasPageOne) {
     const cleanedParams = new URLSearchParams(searchParams);
     if (hasPageOne) {
       cleanedParams.delete('page');
@@ -89,7 +130,12 @@ export function middleware(request: NextRequest) {
 
     if (isMirrorHost) {
       const destination = `https://${CANONICAL_HOST}${targetPath}${queryString ? `?${queryString}` : ''}`;
-      return NextResponse.redirect(destination, 301);
+      const mirrorRedirect = NextResponse.redirect(destination, 301);
+      mirrorRedirect.headers.set(
+        'Cache-Control',
+        'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+      );
+      return mirrorRedirect;
     }
 
     const normalizedUrl = request.nextUrl.clone();
@@ -97,25 +143,30 @@ export function middleware(request: NextRequest) {
     if (hasPageOne) {
       normalizedUrl.searchParams.delete('page');
     }
-    const redirectResponse = NextResponse.redirect(normalizedUrl, 308);
-    redirectResponse.headers.set('Cache-Control', 'public, max-age=0, s-maxage=900, must-revalidate');
+    const redirectResponse = NextResponse.redirect(normalizedUrl, 301);
+    redirectResponse.headers.set(
+      'Cache-Control',
+      'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400',
+    );
     return redirectResponse;
   }
 
-  // 3. Origin Crawl Protection & Marketing Query Cap
-  //    HTML vs. RSC split caching headers (`s-maxage=900` vs `no-store`) are enforced
-  //    in `next.config.ts` `headers()` where raw `rsc` headers are evaluated before Next.js strips them.
+  // 2. Origin Crawl Protection, Private Route No-Store & Marketing Query Cap
   const response = NextResponse.next();
 
   if (isRawOriginHost) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
 
-  if (
+  const isPrivateStudentRoute =
+    pathname === '/progress' ||
+    pathname === '/profile' ||
+    pathname === '/saved' ||
     pathname.endsWith('/progress') ||
     pathname.endsWith('/profile') ||
-    pathname.endsWith('/saved')
-  ) {
+    pathname.endsWith('/saved');
+
+  if (isPrivateStudentRoute) {
     response.headers.set('Cache-Control', 'private, no-cache, no-store, max-age=0');
     response.headers.set('CDN-Cache-Control', 'no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');

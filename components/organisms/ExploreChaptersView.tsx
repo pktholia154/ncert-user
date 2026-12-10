@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
+import { buildChapterUrl, resolvePublishedModules } from '@/lib/i18n/languages';
 import type { ChapterSummaryDTO, MediumId } from '@/lib/types/curriculum';
 
 interface ExploreChaptersViewProps {
@@ -314,7 +315,42 @@ export function ExploreChaptersView({ medium, chapters }: ExploreChaptersViewPro
       ) : (
         <div className="space-y-3.5 pt-1" role="list" aria-label="All published NCERT chapters">
           {filteredChapters.map((chapter) => {
-            const baseHref = `/${chapter.medium}/${chapter.classSlug}/${chapter.subjectSlug}/${chapter.chapterSlug}`;
+            const publishedModules = new Set(resolvePublishedModules(chapter.availableModules));
+            const overviewHref = buildChapterUrl(
+              chapter.classSlug,
+              chapter.subjectSlug,
+              chapter.chapterSlug,
+              'overview',
+              chapter.medium,
+            );
+            const notesHref = buildChapterUrl(
+              chapter.classSlug,
+              chapter.subjectSlug,
+              chapter.chapterSlug,
+              'notes',
+              chapter.medium,
+            );
+            const solutionsHref = buildChapterUrl(
+              chapter.classSlug,
+              chapter.subjectSlug,
+              chapter.chapterSlug,
+              'solutions',
+              chapter.medium,
+            );
+            const impQsHref = buildChapterUrl(
+              chapter.classSlug,
+              chapter.subjectSlug,
+              chapter.chapterSlug,
+              'important-questions',
+              chapter.medium,
+            );
+            const quizHref = buildChapterUrl(
+              chapter.classSlug,
+              chapter.subjectSlug,
+              chapter.chapterSlug,
+              'quiz',
+              chapter.medium,
+            );
             const saved = isBookmarked(chapter.chapterKey);
             const reading = getChapterReadingStatus(chapter.chapterKey);
             const showGreenTick = reading.status !== 'none';
@@ -359,7 +395,7 @@ export function ExploreChaptersView({ medium, chapters }: ExploreChaptersViewPro
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-sm sm:text-[15px] font-semibold leading-snug text-slate-900 dark:text-slate-100">
                       <Link
-                        href={`${baseHref}/overview`}
+                        href={overviewHref}
                         className="hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors"
                       >
                         {chapter.title}
@@ -396,7 +432,7 @@ export function ExploreChaptersView({ medium, chapters }: ExploreChaptersViewPro
                       toggleBookmark({
                         chapterKey: chapter.chapterKey,
                         title: chapter.title,
-                        href: `${baseHref}/overview`,
+                        href: overviewHref,
                         subjectName: chapter.subjectName,
                         className: chapter.className,
                       })
@@ -424,43 +460,53 @@ export function ExploreChaptersView({ medium, chapters }: ExploreChaptersViewPro
                   </button>
                 </div>
 
-                {/* Compact Direct Module Links */}
+                {/* Compact Direct Module Links (strictly published modules) */}
                 <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
-                  <Link
-                    href={`${baseHref}/overview`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
-                  >
-                    <BookOpen className="h-3 w-3" aria-hidden="true" />
-                    <span>{isHi ? 'सारांश' : 'Overview'}</span>
-                  </Link>
-                  <Link
-                    href={`${baseHref}/notes`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
-                  >
-                    <FileText className="h-3 w-3" aria-hidden="true" />
-                    <span>{isHi ? 'नोट्स' : 'Notes'}</span>
-                  </Link>
-                  <Link
-                    href={`${baseHref}/solutions`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
-                  >
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    <span>{isHi ? 'NCERT हल' : 'Solutions'}</span>
-                  </Link>
-                  <Link
-                    href={`${baseHref}/important-questions`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
-                  >
-                    <HelpCircle className="h-3 w-3" aria-hidden="true" />
-                    <span>{isHi ? 'महत्वपूर्ण' : 'Imp. Qs'}</span>
-                  </Link>
-                  <Link
-                    href={`${baseHref}/quiz`}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0 sm:ml-auto"
-                  >
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    <span>{isHi ? 'क्विज़' : 'Quiz'}</span>
-                  </Link>
+                  {publishedModules.has('overview') && (
+                    <Link
+                      href={overviewHref}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="h-3 w-3" aria-hidden="true" />
+                      <span>{isHi ? 'सारांश' : 'Overview'}</span>
+                    </Link>
+                  )}
+                  {publishedModules.has('notes') && (
+                    <Link
+                      href={notesHref}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
+                    >
+                      <FileText className="h-3 w-3" aria-hidden="true" />
+                      <span>{isHi ? 'नोट्स' : 'Notes'}</span>
+                    </Link>
+                  )}
+                  {publishedModules.has('solutions') && (
+                    <Link
+                      href={solutionsHref}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
+                    >
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      <span>{isHi ? 'NCERT हल' : 'Solutions'}</span>
+                    </Link>
+                  )}
+                  {publishedModules.has('important-questions') && (
+                    <Link
+                      href={impQsHref}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0"
+                    >
+                      <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                      <span>{isHi ? 'महत्वपूर्ण' : 'Imp. Qs'}</span>
+                    </Link>
+                  )}
+                  {publishedModules.has('quiz') && (
+                    <Link
+                      href={quizHref}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/60 whitespace-nowrap shrink-0 sm:ml-auto"
+                    >
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      <span>{isHi ? 'क्विज़' : 'Quiz'}</span>
+                    </Link>
+                  )}
                 </div>
               </article>
             );

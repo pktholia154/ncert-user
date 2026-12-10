@@ -1,0 +1,19 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "taxonomy",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "classSlug",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "medium",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

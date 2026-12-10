@@ -11,10 +11,11 @@ import {
   ListTree,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
-import type { MediumId, ModuleSlug } from '@/lib/types/curriculum';
+import { buildChapterUrl, resolvePublishedModules } from '@/lib/i18n/languages';
+import type { ContentMedium, ModuleSlug } from '@/lib/types/curriculum';
 
 interface ModuleReaderControlsProps {
-  medium: MediumId;
+  medium: ContentMedium;
   classSlug: string;
   className: string;
   subjectSlug: string;
@@ -23,6 +24,7 @@ interface ModuleReaderControlsProps {
   chapterKey: string;
   chapterTitle: string;
   activeModule: ModuleSlug;
+  availableModules?: string[];
   tocItems: Array<{ id: string; label: string }>;
 }
 
@@ -44,9 +46,15 @@ export function ModuleStickyTabs({
   chapterKey,
   chapterTitle,
   activeModule,
+  availableModules,
 }: Omit<ModuleReaderControlsProps, 'tocItems'>) {
   const isHi = medium === 'hi';
-  const baseHref = `/${medium}/${classSlug}/${subjectSlug}/${chapterSlug}`;
+  const publishedSet = new Set(resolvePublishedModules(availableModules));
+  const visibleTabs = MODULE_TABS.filter(
+    (tab) => tab.slug === activeModule || publishedSet.has(tab.slug),
+  );
+  const moduleHref = (mod: ModuleSlug) =>
+    buildChapterUrl(classSlug, subjectSlug, chapterSlug, mod, medium);
   const {
     user,
     recordChapterVisit,
@@ -99,19 +107,19 @@ export function ModuleStickyTabs({
   return (
     <div
       data-nosnippet="true"
-      className="sticky top-12 sm:top-13 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/95"
+      className="sticky sticky-below-header z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-[#0B1120]/95"
     >
       <div className="mx-auto max-w-6xl px-3 sm:px-5 flex items-center justify-between gap-2">
         <nav
           aria-label="Chapter study modules"
           className="flex items-center gap-1 overflow-x-auto py-1.5 no-scrollbar"
         >
-          {MODULE_TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const active = tab.slug === activeModule;
             return (
               <Link
                 key={tab.slug}
-                href={`${baseHref}/${tab.slug}`}
+                href={moduleHref(tab.slug)}
                 aria-current={active ? 'page' : undefined}
                 className={`min-h-[32px] sm:min-h-[34px] inline-flex items-center rounded-lg px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
@@ -132,7 +140,7 @@ export function ModuleStickyTabs({
               toggleBookmark({
                 chapterKey,
                 title: chapterTitle,
-                href: `${baseHref}/${activeModule}`,
+                href: moduleHref(activeModule),
                 subjectName,
                 className,
               })

@@ -4,14 +4,31 @@ import {
   DEFAULT_SITE_URL,
   getCanonicalUrl,
   getHreflangAlternates,
+  buildHreflangAlternatesFromMap,
   buildOgImageUrl,
+  formatOgLocale,
+  normalizeSchemaDate,
   stripMarkdown,
   sanitizeMetaTitle,
   sanitizeMetaDescription,
   serializeJsonLd,
   buildHomeJsonLd,
+  buildClassJsonLd,
+  buildBookJsonLd,
   buildModuleJsonLd,
 } from './structured-data';
+import { buildIndexNowPayload } from './indexnow';
+import {
+  matchesLang,
+  normalizePreferredLang,
+  buildHomeUrl,
+  buildClassUrl,
+  buildBookUrl,
+  buildChapterUrl,
+  deriveConceptKey,
+  resolveLanguageSwitchTarget,
+  type SwitcherCatalogView,
+} from '../i18n/languages';
 import {
   buildSearchIndex,
   searchCurriculum,
@@ -22,6 +39,7 @@ import {
   unwrapFsNestedRows,
   normalizeFirestoreBlocks,
   normalizeModuleSlug,
+  type SitemapTaxonomyBundle,
 } from '../data/firestore-reader';
 import {
   buildSitemapShards,
@@ -30,12 +48,12 @@ import {
   SITEMAP_SHARD_LIMIT,
 } from './sitemap';
 import robots from '../../app/robots';
-import type { ChapterFullDTO, TaxonomyDTO } from '../types/curriculum';
+import type { ChapterFullDTO, ClassDTO, TaxonomyDTO } from '../types/curriculum';
 
 const SAMPLE_LIVE_TAXONOMY: TaxonomyDTO = {
   medium: 'en',
   label: 'English Medium',
-  nativeLabel: 'English Medium',
+  nativeLabel: 'English',
   locale: 'en-IN',
   source: 'firestore-default',
   updatedAt: '2026-12-02T12:39:44.267Z',
@@ -62,6 +80,7 @@ const SAMPLE_LIVE_TAXONOMY: TaxonomyDTO = {
           title: 'Curiosity — Science',
           subjectName: 'Science',
           subjectCategory: 'Science',
+          medium: 'en',
           ncertCode: 'NCERT · CURIOSITY',
           description: 'Official NCERT Class 6 Science Curiosity syllabus.',
           chapterCount: 1,
@@ -72,6 +91,7 @@ const SAMPLE_LIVE_TAXONOMY: TaxonomyDTO = {
             {
               id: 'ch_en_class_6_science_curiosity_3',
               chapterKey: 'ch_en_class_6_science_curiosity_3',
+              conceptKey: 'cbse_class-6_science_curiosity_ch3',
               number: 3,
               chapterSlug: 'chapter-3-mindful-eating-a-path-to-a-healthy-body',
               title: 'Mindful Eating: A Path to a Healthy Body',
@@ -94,23 +114,285 @@ const SAMPLE_LIVE_TAXONOMY: TaxonomyDTO = {
   ],
 };
 
-test('getCanonicalUrl normalizes root, strips trailing slashes, and locks canonical host', () => {
+const SAMPLE_HI_TAXONOMY: TaxonomyDTO = {
+  medium: 'hi',
+  label: 'Hindi Medium',
+  nativeLabel: 'हिन्दी',
+  locale: 'hi-IN',
+  source: 'firestore-default',
+  updatedAt: '2026-12-04T09:00:00.000Z',
+  stats: { classes: 1, books: 1, chapters: 1, quizzes: 30 },
+  classes: [
+    {
+      id: 'hi_class-6',
+      slug: 'class-6',
+      gradeNumber: 6,
+      name: 'Class 6',
+      tagline: 'CBSE & NCERT Class 6 Hindi Medium',
+      overview: 'NCERT Class 6 Hindi Medium curriculum.',
+      bookCount: 1,
+      chapterCount: 1,
+      quizCount: 30,
+      emblem: { code: '06', palette: 'teal', motif: 'flask' },
+      subjects: ['Vigyan'],
+      updatedAt: '2026-12-04T09:00:00.000Z',
+      books: [
+        {
+          id: 'hi_class-6_curiosity',
+          slug: 'vigyan',
+          bookCode: 'curiosity',
+          title: 'Jigyasa — Vigyan',
+          subjectName: 'Vigyan',
+          subjectCategory: 'Science',
+          medium: 'hi',
+          ncertCode: 'NCERT · JIGYASA',
+          description: 'Official NCERT Class 6 Vigyan syllabus.',
+          chapterCount: 1,
+          quizCount: 30,
+          emblem: { code: 'V6', palette: 'emerald', motif: 'flask' },
+          updatedAt: '2026-12-04T09:00:00.000Z',
+          chapters: [
+            {
+              id: 'ch_hi_class_6_vigyan_curiosity_3',
+              chapterKey: 'ch_hi_class_6_vigyan_curiosity_3',
+              conceptKey: 'cbse_class-6_science_curiosity_ch3',
+              number: 3,
+              chapterSlug: 'adhyay-3-uchit-aahar-swasth-sharir-ka-aadhar',
+              title: 'उचित आहार: स्वस्थ शरीर का आधार',
+              shortDescription: 'पोषक तत्व, संतुलित आहार और मोटे अनाज।',
+              estimatedMinutes: 18,
+              quizCount: 30,
+              availableTiers: ['foundation', 'board', 'competitive'],
+              medium: 'hi',
+              classSlug: 'class-6',
+              className: 'Class 6',
+              subjectSlug: 'vigyan',
+              subjectName: 'Vigyan',
+              bookTitle: 'Jigyasa',
+              updatedAt: '2026-12-04T09:00:00.000Z',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const SAMPLE_NIL_CLASS: ClassDTO = {
+  id: 'nil_class-6',
+  slug: 'class-6',
+  gradeNumber: 6,
+  name: 'Class 6',
+  tagline: 'Language Subjects',
+  overview: 'NCERT Class 6 language textbooks.',
+  bookCount: 1,
+  chapterCount: 1,
+  quizCount: 15,
+  emblem: { code: '06', palette: 'indigo', motif: 'book' },
+  subjects: ['Hindi'],
+  updatedAt: '2026-12-03T10:00:00.000Z',
+  books: [
+    {
+      id: 'nil_class-6_malhar',
+      slug: 'hindi-malhar',
+      bookCode: 'malhar',
+      title: 'Malhar — Hindi',
+      subjectName: 'Hindi',
+      subjectCategory: 'Languages',
+      medium: 'nil',
+      ncertCode: 'NCERT · MALHAR',
+      description: 'Official NCERT Class 6 Hindi Malhar textbook.',
+      chapterCount: 1,
+      quizCount: 15,
+      emblem: { code: 'HI', palette: 'amber', motif: 'book' },
+      updatedAt: '2026-12-03T10:00:00.000Z',
+      chapters: [
+        {
+          id: 'ch_nil_class_6_hindi_malhar_1',
+          chapterKey: 'ch_nil_class_6_hindi_malhar_1',
+          conceptKey: 'cbse_class-6_hindi-malhar_malhar_ch1',
+          number: 1,
+          chapterSlug: 'chapter-1-matrubhumi',
+          title: 'मातृभूमि',
+          shortDescription: 'कविता का सारांश और अभ्यास प्रश्न।',
+          estimatedMinutes: 12,
+          quizCount: 15,
+          availableTiers: ['foundation', 'board'],
+          medium: 'nil',
+          classSlug: 'class-6',
+          className: 'Class 6',
+          subjectSlug: 'hindi-malhar',
+          subjectName: 'Hindi',
+          bookTitle: 'Malhar',
+          updatedAt: '2026-12-03T10:00:00.000Z',
+        },
+      ],
+    },
+  ],
+};
+
+test('matchesLang and permanent URL builders enforce en-at-root and single canonical nil URLs', () => {
+  assert.equal(matchesLang('en', 'en'), true);
+  assert.equal(matchesLang('nil', 'en'), true);
+  assert.equal(matchesLang('hi', 'en'), false);
+  assert.equal(matchesLang('hi', 'hi'), true);
+  assert.equal(matchesLang('nil', 'hi'), true);
+  assert.equal(matchesLang('ta', 'hi'), false);
+  assert.equal(matchesLang('nil', 'ta'), true);
+
+  assert.equal(normalizePreferredLang('nil'), 'en');
+  assert.equal(normalizePreferredLang('ta'), 'ta');
+  assert.equal(normalizePreferredLang('unknown'), 'en');
+
+  assert.equal(buildHomeUrl('en'), '/');
+  assert.equal(buildHomeUrl('hi'), '/hi');
+  assert.equal(buildClassUrl('class-10', 'en'), '/class-10');
+  assert.equal(buildClassUrl('class-10', 'hi'), '/hi/class-10');
+  assert.equal(buildBookUrl('class-10', 'science', 'en'), '/class-10/science');
+  assert.equal(buildBookUrl('class-10', 'science', 'hi'), '/hi/class-10/science');
+  assert.equal(buildBookUrl('class-10', 'hindi-kshitij', 'nil'), '/class-10/hindi-kshitij');
+  assert.equal(
+    buildChapterUrl('class-10', 'hindi-kshitij', 'ch-1', 'notes', 'nil'),
+    '/class-10/hindi-kshitij/ch-1/notes',
+  );
+  assert.equal(
+    buildChapterUrl('class-10', 'science', 'ch-1', 'notes', 'hi'),
+    '/hi/class-10/science/ch-1/notes',
+  );
+  assert.equal(
+    deriveConceptKey('class-10', 'math', 'math', 11),
+    'cbse_class-10_math_math_ch11',
+  );
+});
+
+test('resolveLanguageSwitchTarget handles hubs, nil stay-on-page, conceptKey sibling match, and fallback', () => {
+  const catalog: SwitcherCatalogView = {
+    availableMediums: ['en', 'hi', 'ta'],
+    classesByMedium: {
+      en: ['class-6', 'class-10'],
+      hi: ['class-6', 'class-10'],
+      ta: ['class-6'],
+    },
+    items: [
+      {
+        conceptKey: 'cbse_class-6_science_curiosity_ch3',
+        medium: 'en',
+        classSlug: 'class-6',
+        subjectSlug: 'science',
+        chapterSlug: 'chapter-3-mindful-eating',
+        url: '/class-6/science/chapter-3-mindful-eating/overview',
+      },
+      {
+        conceptKey: 'cbse_class-6_science_curiosity_ch3',
+        medium: 'hi',
+        classSlug: 'class-6',
+        subjectSlug: 'vigyan',
+        chapterSlug: 'adhyay-3-uchit-aahar',
+        url: '/hi/class-6/vigyan/adhyay-3-uchit-aahar/overview',
+      },
+    ],
+  };
+
+  // 1. Hub switching
+  assert.deepEqual(resolveLanguageSwitchTarget('hi', { kind: 'home', routeMedium: 'en' }, catalog), {
+    navigateTo: '/hi',
+    stayOnPage: false,
+  });
+  assert.deepEqual(
+    resolveLanguageSwitchTarget('hi', { kind: 'class', routeMedium: 'en', classSlug: 'class-10' }, catalog),
+    { navigateTo: '/hi/class-10', stayOnPage: false },
+  );
+  assert.deepEqual(
+    resolveLanguageSwitchTarget('ta', { kind: 'class', routeMedium: 'en', classSlug: 'class-10' }, catalog),
+    { navigateTo: '/ta', stayOnPage: false },
+  );
+
+  // 2. Language subject ('nil') chapter stays on page
+  assert.deepEqual(
+    resolveLanguageSwitchTarget(
+      'hi',
+      {
+        kind: 'chapter',
+        routeMedium: 'en',
+        contentMedium: 'nil',
+        classSlug: 'class-6',
+        subjectSlug: 'hindi-malhar',
+        chapterSlug: 'chapter-1-matrubhumi',
+        moduleSlug: 'notes',
+      },
+      catalog,
+    ),
+    { navigateTo: null, stayOnPage: true },
+  );
+
+  // 3. Non-'nil' chapter resolves sibling by conceptKey across localized slugs and preserves moduleSlug
+  assert.deepEqual(
+    resolveLanguageSwitchTarget(
+      'hi',
+      {
+        kind: 'chapter',
+        routeMedium: 'en',
+        contentMedium: 'en',
+        classSlug: 'class-6',
+        subjectSlug: 'science',
+        chapterSlug: 'chapter-3-mindful-eating',
+        moduleSlug: 'solutions',
+        conceptKey: 'cbse_class-6_science_curiosity_ch3',
+      },
+      catalog,
+    ),
+    {
+      navigateTo: '/hi/class-6/vigyan/adhyay-3-uchit-aahar/solutions',
+      stayOnPage: false,
+    },
+  );
+
+  // 4. Non-'nil' chapter without matching conceptKey falls back to /{nextLang}/{classSlug}
+  assert.deepEqual(
+    resolveLanguageSwitchTarget(
+      'ta',
+      {
+        kind: 'chapter',
+        routeMedium: 'en',
+        contentMedium: 'en',
+        classSlug: 'class-6',
+        subjectSlug: 'science',
+        chapterSlug: 'chapter-3-mindful-eating',
+        moduleSlug: 'notes',
+        conceptKey: 'cbse_class-6_science_curiosity_ch3',
+      },
+      catalog,
+    ),
+    { navigateTo: '/ta/class-6', stayOnPage: false },
+  );
+});
+
+test('getCanonicalUrl normalizes root to / (no /en prefix), strips trailing slashes, and locks canonical host', () => {
   assert.equal(DEFAULT_SITE_URL, 'https://ncert-ed.com');
-  assert.equal(getCanonicalUrl('/'), 'https://ncert-ed.com/en');
-  assert.equal(getCanonicalUrl('/en/class-6/'), 'https://ncert-ed.com/en/class-6');
+  assert.equal(getCanonicalUrl('/'), 'https://ncert-ed.com/');
+  assert.equal(getCanonicalUrl('/class-6/'), 'https://ncert-ed.com/class-6');
   assert.equal(getCanonicalUrl('hi/class-6/science'), 'https://ncert-ed.com/hi/class-6/science');
 });
 
-test('getHreflangAlternates emits only confirmed reciprocal locales', () => {
+test('getHreflangAlternates and buildHreflangAlternatesFromMap emit clean root/regional reciprocal locales', () => {
   const both = getHreflangAlternates('/class-6/science', ['en', 'hi']);
-  assert.match(both.en, /\/en\/class-6\/science$/);
-  assert.match(both.hi, /\/hi\/class-6\/science$/);
+  assert.equal(both.en, 'https://ncert-ed.com/class-6/science');
+  assert.equal(both.hi, 'https://ncert-ed.com/hi/class-6/science');
   assert.equal(both['x-default'], both.en);
 
   const enOnly = getHreflangAlternates('/class-6/science', ['en']);
-  assert.match(enOnly.en, /\/en\/class-6\/science$/);
+  assert.equal(enOnly.en, 'https://ncert-ed.com/class-6/science');
   assert.equal(enOnly.hi, undefined);
   assert.equal(enOnly['x-default'], enOnly.en);
+
+  const localized = buildHreflangAlternatesFromMap({
+    en: '/class-6/science/chapter-3/overview',
+    hi: '/hi/class-6/vigyan/adhyay-3/overview',
+  });
+  assert.equal(localized.en, 'https://ncert-ed.com/class-6/science/chapter-3/overview');
+  assert.equal(localized.hi, 'https://ncert-ed.com/hi/class-6/vigyan/adhyay-3/overview');
+  assert.equal(localized['x-default'], localized.en);
+  assert.deepEqual(buildHreflangAlternatesFromMap({}), {});
 });
 
 test('sanitizeMetaTitle repairs unclosed parentheses and strips Markdown', () => {
@@ -167,14 +449,53 @@ test('serializeJsonLd escapes script breakout `<` characters', () => {
   assert.equal(safe.includes('\\u003c'), true);
 });
 
-test('buildHomeJsonLd and buildModuleJsonLd emit LearningResource with author & reviewedBy (no deprecated Quiz)', () => {
-  const homeGraph = buildHomeJsonLd(SAMPLE_LIVE_TAXONOMY, [{ name: 'Home', href: '/en' }]);
+test('buildHomeJsonLd, buildClassJsonLd, buildBookJsonLd, and buildModuleJsonLd emit GSC-compliant Schema.org @graph', () => {
+  const homeGraph = buildHomeJsonLd(SAMPLE_LIVE_TAXONOMY, [{ name: 'Home', href: '/' }]);
   assert.equal(homeGraph['@context'], 'https://schema.org');
   assert.ok(Array.isArray(homeGraph['@graph']));
-  assert.ok(homeGraph['@graph'].some((n) => n['@type'] === 'BreadcrumbList'));
+  // Single-item breadcrumb must be omitted on Home (GSC invalid 1-item breadcrumb guard)
+  assert.equal(homeGraph['@graph'].some((n) => n['@type'] === 'BreadcrumbList'), false);
+  assert.ok(homeGraph['@graph'].some((n) => n['@type'] === 'WebPage'));
   assert.ok(homeGraph['@graph'].some((n) => n['@type'] === 'ItemList'));
 
-  const chSummary = SAMPLE_LIVE_TAXONOMY.classes[0].books[0].chapters[0];
+  const org = homeGraph['@graph'].find((n) => n['@type'] === 'Organization') as Record<string, unknown>;
+  assert.ok(org);
+  assert.equal(org.alternateName, 'NCERT-ED');
+  const logo = org.logo as Record<string, unknown>;
+  assert.equal(logo.url, 'https://ncert-ed.com/pwa-512x512.png');
+  assert.equal(logo.width, 512);
+  assert.equal(logo.height, 512);
+
+  // Class & Book hubs emit CollectionPage + GSC-compliant Course (offers + hasCourseInstance, no numberOfCredits)
+  const sampleClass = SAMPLE_LIVE_TAXONOMY.classes[0];
+  const sampleBook = sampleClass.books[0];
+  const classGraph = buildClassJsonLd('en', 'en-IN', sampleClass, [
+    { name: 'Home', href: '/' },
+    { name: 'Class 6', href: '/class-6' },
+  ]);
+  assert.ok(classGraph['@graph'].some((n) => n['@type'] === 'CollectionPage'));
+  assert.ok(classGraph['@graph'].some((n) => n['@type'] === 'BreadcrumbList'));
+  const classCourse = classGraph['@graph'].find((n) => n['@type'] === 'Course') as Record<string, unknown>;
+  assert.ok(classCourse);
+  assert.equal(classCourse.isAccessibleForFree, true);
+  assert.equal('numberOfCredits' in classCourse, false);
+  assert.equal((classCourse.offers as Record<string, unknown>)?.price, 0);
+  assert.equal((classCourse.offers as Record<string, unknown>)?.priceCurrency, 'INR');
+  assert.equal((classCourse.hasCourseInstance as Record<string, unknown>)?.courseMode, 'online');
+
+  const bookGraph = buildBookJsonLd('en', 'en-IN', sampleClass, sampleBook, [
+    { name: 'Home', href: '/' },
+    { name: 'Class 6', href: '/class-6' },
+    { name: sampleBook.title, href: '/class-6/science' },
+  ]);
+  assert.ok(bookGraph['@graph'].some((n) => n['@type'] === 'CollectionPage'));
+  const bookCourse = bookGraph['@graph'].find((n) => n['@type'] === 'Course') as Record<string, unknown>;
+  assert.ok(bookCourse);
+  assert.equal(bookCourse.isAccessibleForFree, true);
+  assert.equal((bookCourse.offers as Record<string, unknown>)?.category, 'Free');
+  assert.equal((bookCourse.hasCourseInstance as Record<string, unknown>)?.courseMode, 'online');
+
+  const chSummary = sampleBook.chapters[0];
   const fullChapter: ChapterFullDTO = {
     ...chSummary,
     reviewer: {
@@ -201,18 +522,33 @@ test('buildHomeJsonLd and buildModuleJsonLd emit LearningResource with author & 
   };
 
   const quizGraph = buildModuleJsonLd(fullChapter, 'en-IN', 'quiz', [
-    { name: 'Home', href: '/en' },
-    { name: 'Class 6', href: '/en/class-6' },
+    { name: 'Home', href: '/' },
+    { name: 'Class 6', href: '/class-6' },
   ]);
   assert.equal(quizGraph['@graph'].some((n) => n['@type'] === 'Quiz'), false);
+  const webPage = quizGraph['@graph'].find((n) => n['@type'] === 'WebPage') as Record<string, unknown>;
+  assert.ok(webPage);
+  assert.equal((webPage.reviewedBy as Record<string, unknown>)?.name, 'Manu Bala');
+  assert.equal(webPage.lastReviewed, '2026-12-02T12:39:44.267Z');
+
   const resource = quizGraph['@graph'].find((n) => n['@type'] === 'LearningResource') as Record<
     string,
     unknown
   >;
   assert.ok(resource);
   assert.equal((resource.author as Record<string, unknown>)?.name, 'Pardeep Tholia');
-  assert.equal((resource.reviewedBy as Record<string, unknown>)?.name, 'Manu Bala');
+  assert.equal((resource.editor as Record<string, unknown>)?.name, 'Manu Bala');
+  assert.equal('reviewedBy' in resource, false);
+  assert.equal((resource.audience as Record<string, unknown>)?.educationalRole, 'student');
   assert.equal(resource.isAccessibleForFree, true);
+});
+
+test('formatOgLocale and normalizeSchemaDate enforce OG & ISO-8601 standards', () => {
+  assert.equal(formatOgLocale('en-IN'), 'en_IN');
+  assert.equal(formatOgLocale('hi-IN'), 'hi_IN');
+  assert.equal(normalizeSchemaDate('2026-12-02T12:39:44.267Z'), '2026-12-02T12:39:44.267Z');
+  assert.equal(normalizeSchemaDate('2026-12-02'), '2026-12-02T00:00:00.000Z');
+  assert.equal(normalizeSchemaDate('not-a-date'), undefined);
 });
 
 test('searchCurriculum ranks real chapter matches accurately', () => {
@@ -225,21 +561,21 @@ test('searchCurriculum ranks real chapter matches accurately', () => {
 
 test('resolveRouteRegistryEntry uses explicit live registry with zero hardcoded demo defaults', () => {
   assert.equal(resolveRouteRegistryEntry('/class-6/science/'), null);
-  assert.equal(resolveRouteRegistryEntry('/en/archived-2019-syllabus'), null);
+  assert.equal(resolveRouteRegistryEntry('/archived-2019-syllabus'), null);
 
   const liveRegistry = [
-    { fromPath: '/class-6/science', toPath: '/en/class-6/science', statusCode: 301 as const },
-    { fromPath: '/en/removed-chapter', statusCode: 410 as const },
+    { fromPath: '/en/class-6/science', toPath: '/class-6/science', statusCode: 301 as const },
+    { fromPath: '/removed-chapter', statusCode: 410 as const },
   ];
 
-  const r301 = resolveRouteRegistryEntry('/class-6/science/', liveRegistry);
+  const r301 = resolveRouteRegistryEntry('/en/class-6/science/', liveRegistry);
   assert.equal(r301?.statusCode, 301);
-  assert.equal(r301?.toPath, '/en/class-6/science');
+  assert.equal(r301?.toPath, '/class-6/science');
 
-  const r410 = resolveRouteRegistryEntry('/en/removed-chapter', liveRegistry);
+  const r410 = resolveRouteRegistryEntry('/removed-chapter', liveRegistry);
   assert.equal(r410?.statusCode, 410);
 
-  assert.equal(resolveRouteRegistryEntry('/en/class-6/science', liveRegistry), null);
+  assert.equal(resolveRouteRegistryEntry('/class-6/science', liveRegistry), null);
 });
 
 test('normalizeModuleSlug maps DB module aliases cleanly', () => {
@@ -311,37 +647,107 @@ test('decodeFirestoreDoc decodes nested Firestore REST documents accurately', ()
   assert.deepEqual(decoded.tags, ['cbse', 'ncert']);
 });
 
-test('buildSitemapShards organizes semantic shards, omits empty mediums, and emits clean XML', () => {
-  const emptyHi: TaxonomyDTO = {
-    medium: 'hi',
-    label: 'Hindi Medium',
-    nativeLabel: 'हिन्दी माध्यम',
-    locale: 'hi-IN',
-    source: 'firestore-default',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    stats: { classes: 0, books: 0, chapters: 0, quizzes: 0 },
-    classes: [],
+test('buildSitemapShards emits permanent multi-medium + nil shards with conceptKey hreflang and zero duplicate locs', () => {
+  const taxonomyBundle: SitemapTaxonomyBundle = {
+    publishedMediums: ['en', 'hi'],
+    byMedium: new Map([
+      ['en', SAMPLE_LIVE_TAXONOMY],
+      ['hi', SAMPLE_HI_TAXONOMY],
+    ]),
+    nilClasses: [SAMPLE_NIL_CLASS],
   };
 
-  const bundle = buildSitemapShards(SAMPLE_LIVE_TAXONOMY, emptyHi);
+  const bundle = buildSitemapShards(taxonomyBundle);
+  assert.deepEqual(
+    bundle.manifest.map((m) => m.id),
+    ['en-hubs', 'en-class-6', 'hi-hubs', 'hi-class-6', 'languages-hubs', 'languages-class-6'],
+  );
+
+  // Verify zero duplicate <loc> entries across every shard
+  const allLocs: string[] = [];
+  for (const entries of bundle.shardsById.values()) {
+    for (const e of entries) allLocs.push(e.loc);
+  }
+  assert.equal(allLocs.length, new Set(allLocs).size);
+
+  // Verify English lives at root `/` (no `/en` prefix) and book hreflang matches across translated slugs via bookCode
+  const enHubs = bundle.shardsById.get('en-hubs') ?? [];
+  assert.equal(enHubs[0].loc, 'https://ncert-ed.com/');
+  assert.equal(enHubs[1].loc, 'https://ncert-ed.com/explore');
+  assert.equal(enHubs[2].loc, 'https://ncert-ed.com/class-6');
+  assert.equal(enHubs[3].loc, 'https://ncert-ed.com/class-6/science');
+  assert.deepEqual(enHubs[3].alternates, [
+    { hreflang: 'en', href: 'https://ncert-ed.com/class-6/science' },
+    { hreflang: 'hi', href: 'https://ncert-ed.com/hi/class-6/vigyan' },
+    { hreflang: 'x-default', href: 'https://ncert-ed.com/class-6/science' },
+  ]);
+
+  // Verify conceptKey reciprocal hreflang works even when Hindi has localized slugs
+  const enClassEntries = bundle.shardsById.get('en-class-6') ?? [];
+  assert.equal(enClassEntries.length, 5);
+  const enOverview = enClassEntries[0];
+  assert.equal(
+    enOverview.loc,
+    'https://ncert-ed.com/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body/overview',
+  );
+  assert.deepEqual(enOverview.alternates, [
+    {
+      hreflang: 'en',
+      href: 'https://ncert-ed.com/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body/overview',
+    },
+    {
+      hreflang: 'hi',
+      href: 'https://ncert-ed.com/hi/class-6/vigyan/adhyay-3-uchit-aahar-swasth-sharir-ka-aadhar/overview',
+    },
+    {
+      hreflang: 'x-default',
+      href: 'https://ncert-ed.com/class-6/science/chapter-3-mindful-eating-a-path-to-a-healthy-body/overview',
+    },
+  ]);
+
+  // Verify nil language subject lives ONCE at root with zero cross-medium hreflang
+  const nilHubs = bundle.shardsById.get('languages-hubs') ?? [];
+  assert.equal(nilHubs.length, 1);
+  assert.equal(nilHubs[0].loc, 'https://ncert-ed.com/class-6/hindi-malhar');
+  assert.equal(nilHubs[0].alternates, undefined);
+
+  const nilChapters = bundle.shardsById.get('languages-class-6') ?? [];
+  assert.equal(nilChapters.length, 5);
+  assert.equal(nilChapters[0].loc, 'https://ncert-ed.com/class-6/hindi-malhar/chapter-1-matrubhumi/overview');
+  assert.equal(nilChapters[0].alternates, undefined);
+
+  const indexXml = renderSitemapIndexXml(bundle.manifest);
+  assert.ok(indexXml.includes('https://ncert-ed.com/sitemaps/en-hubs.xml'));
+  assert.ok(indexXml.includes('https://ncert-ed.com/sitemaps/hi-class-6.xml'));
+  assert.ok(indexXml.includes('https://ncert-ed.com/sitemaps/languages-hubs.xml'));
+  assert.equal(indexXml.includes('ta-'), false);
+
+  const classXml = renderSitemapUrlsetXml(enClassEntries);
+  assert.ok(classXml.includes('<image:image>'));
+  assert.ok(classXml.includes('<image:loc>https://ncert-ed.com/og?'));
+  assert.ok(classXml.includes('hreflang="hi"'));
+  assert.equal(classXml.includes('hreflang="ta"'), false);
+  assert.equal(classXml.includes('<priority>'), false);
+  assert.equal(classXml.includes('<changefreq>'), false);
+});
+
+test('buildSitemapShards omits unpublished mediums cleanly', () => {
+  const taxonomyBundle: SitemapTaxonomyBundle = {
+    publishedMediums: ['en'],
+    byMedium: new Map([['en', SAMPLE_LIVE_TAXONOMY]]),
+    nilClasses: [],
+  };
+
+  const bundle = buildSitemapShards(taxonomyBundle);
   assert.deepEqual(
     bundle.manifest.map((m) => m.id),
     ['en-hubs', 'en-class-6'],
   );
-  assert.equal(bundle.manifest[0].urlCount, 3); // /en, /en/class-6, /en/class-6/science
+  assert.equal(bundle.manifest[0].urlCount, 4); // /, /explore, /class-6, /class-6/science
   assert.equal(bundle.manifest[1].urlCount, 5); // 5 modules for chapter 3
-  assert.equal(bundle.totalUrls, 8);
-
-  const indexXml = renderSitemapIndexXml(bundle.manifest);
-  assert.ok(indexXml.includes('https://ncert-ed.com/sitemaps/en-hubs.xml'));
-  assert.ok(indexXml.includes('https://ncert-ed.com/sitemaps/en-class-6.xml'));
-  assert.equal(indexXml.includes('hi-'), false);
+  assert.equal(bundle.totalUrls, 9);
 
   const classXml = renderSitemapUrlsetXml(bundle.shardsById.get('en-class-6') ?? []);
-  assert.ok(classXml.includes('<image:image>'));
-  assert.ok(classXml.includes('<image:loc>https://ncert-ed.com/og?'));
-  assert.equal(classXml.includes('<priority>'), false);
-  assert.equal(classXml.includes('<changefreq>'), false);
   assert.equal(classXml.includes('hreflang="hi"'), false);
 });
 
@@ -349,6 +755,7 @@ test('buildSitemapShards auto-paginates classes exceeding 5,000 URLs without tru
   const chapters = Array.from({ length: 1250 }, (_, idx) => ({
     id: `ch_${idx + 1}`,
     chapterKey: `ch_${idx + 1}`,
+    conceptKey: `cbse_class-10_science_science_ch${idx + 1}`,
     number: idx + 1,
     chapterSlug: `chapter-${idx + 1}`,
     title: `Topic ${idx + 1}`,
@@ -386,13 +793,13 @@ test('buildSitemapShards auto-paginates classes exceeding 5,000 URLs without tru
     ],
   };
 
-  const emptyHi: TaxonomyDTO = {
-    ...SAMPLE_LIVE_TAXONOMY,
-    medium: 'hi',
-    classes: [],
+  const taxonomyBundle: SitemapTaxonomyBundle = {
+    publishedMediums: ['en'],
+    byMedium: new Map([['en', largeEnTax]]),
+    nilClasses: [],
   };
 
-  const bundle = buildSitemapShards(largeEnTax, emptyHi, SITEMAP_SHARD_LIMIT);
+  const bundle = buildSitemapShards(taxonomyBundle, SITEMAP_SHARD_LIMIT);
   const classShards = bundle.manifest.filter((m) => m.id.startsWith('en-class-10'));
   assert.deepEqual(
     classShards.map((m) => [m.id, m.urlCount]),
@@ -403,7 +810,7 @@ test('buildSitemapShards auto-paginates classes exceeding 5,000 URLs without tru
   );
   assert.equal(classShards[0].lastmod, '2026-11-01T00:00:00.000Z');
   assert.equal(classShards[1].lastmod, '2026-12-07T10:00:00.000Z');
-  assert.equal(bundle.totalUrls, 3 + 6250);
+  assert.equal(bundle.totalUrls, 4 + 6250);
 });
 
 test('robots.ts allows search & AI citation bots, blocks bulk AI training scrapers, and points to canonical sitemap index', () => {
@@ -435,6 +842,7 @@ test('robots.ts allows search & AI citation bots, blocks bulk AI training scrape
   for (const scraper of [
     'GPTBot',
     'ClaudeBot',
+    'anthropic-ai',
     'Applebot-Extended',
     'Meta-ExternalAgent',
     'CCBot',
@@ -443,4 +851,90 @@ test('robots.ts allows search & AI citation bots, blocks bulk AI training scrape
     assert.ok(blockedAgents.includes(scraper), `Expected ${scraper} in blocked training scrapers`);
   }
   assert.deepEqual(blockRule.disallow, ['/']);
+  const allowedDisallows = Array.isArray(allowRule.disallow) ? allowRule.disallow : [];
+  assert.ok(allowedDisallows.includes('/*?quiz=*'));
+});
+
+test('buildSitemapShards omits unpublished module URLs and prevents cross-medium hreflang to missing modules', () => {
+  const enPartial: TaxonomyDTO = {
+    ...SAMPLE_LIVE_TAXONOMY,
+    classes: [
+      {
+        ...SAMPLE_LIVE_TAXONOMY.classes[0],
+        books: [
+          {
+            ...SAMPLE_LIVE_TAXONOMY.classes[0].books[0],
+            chapters: [
+              {
+                ...SAMPLE_LIVE_TAXONOMY.classes[0].books[0].chapters[0],
+                availableModules: ['overview', 'notes', 'quiz'],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const hiPartial: TaxonomyDTO = {
+    ...SAMPLE_HI_TAXONOMY,
+    classes: [
+      {
+        ...SAMPLE_HI_TAXONOMY.classes[0],
+        books: [
+          {
+            ...SAMPLE_HI_TAXONOMY.classes[0].books[0],
+            chapters: [
+              {
+                ...SAMPLE_HI_TAXONOMY.classes[0].books[0].chapters[0],
+                availableModules: ['overview', 'notes'], // quiz intentionally unpublished in Hindi
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const bundle = buildSitemapShards({
+    publishedMediums: ['en', 'hi'],
+    byMedium: new Map([
+      ['en', enPartial],
+      ['hi', hiPartial],
+    ]),
+    nilClasses: [],
+  });
+
+  const enEntries = bundle.shardsById.get('en-class-6') ?? [];
+  const hiEntries = bundle.shardsById.get('hi-class-6') ?? [];
+  assert.equal(enEntries.length, 3);
+  assert.equal(hiEntries.length, 2);
+
+  // Overview exists in both -> reciprocal alternates emitted
+  const enOverview = enEntries.find((e) => e.loc.endsWith('/overview'));
+  assert.equal(enOverview?.alternates?.length, 3);
+
+  // Quiz exists ONLY in English -> must NOT emit hreflang pointing to 404 Hindi quiz
+  const enQuiz = enEntries.find((e) => e.loc.endsWith('/quiz'));
+  assert.equal(enQuiz?.alternates, undefined);
+});
+
+test('buildIndexNowPayload validates key, canonicalizes site paths, and drops foreign hosts', () => {
+  assert.equal(buildIndexNowPayload(['/class-6'], 'short'), null);
+  const payload = buildIndexNowPayload(
+    [
+      '/class-6/science/',
+      'https://ncert-ed.com/class-6/science',
+      'https://evil.example.com/phishing',
+      '/hi/class-6/vigyan',
+    ],
+    'ncert-ed-indexnow-key-2026',
+  );
+  assert.ok(payload);
+  assert.equal(payload.host, 'ncert-ed.com');
+  assert.equal(payload.keyLocation, 'https://ncert-ed.com/indexnow-key.txt');
+  assert.deepEqual(payload.urlList, [
+    'https://ncert-ed.com/class-6/science',
+    'https://ncert-ed.com/hi/class-6/vigyan',
+  ]);
 });

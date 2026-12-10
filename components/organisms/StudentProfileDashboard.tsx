@@ -14,6 +14,7 @@ import {
   LogIn,
   LogOut,
   PlayCircle,
+  RefreshCw,
   Smartphone,
   Target,
   TrendingUp,
@@ -34,6 +35,11 @@ import { usePWAInstall } from '@/components/providers/PWAInstallProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
 import { formatHumanDuration } from '@/lib/quiz/analytics';
+import {
+  buildChapterUrl,
+  buildExploreUrl,
+  buildSavedUrl,
+} from '@/lib/i18n/languages';
 import {
   computeStreakSummary,
   computeStudentRank,
@@ -172,11 +178,53 @@ export function StudentProfileDashboard({
   }, [quizAttempts]);
 
   const resumeHref = latestReading
-    ? `/${latestReading.medium}/${latestReading.classSlug}/${latestReading.subjectSlug}/${latestReading.chapterSlug}/${latestReading.lastModule}`
-    : `/${medium}/explore`;
+    ? buildChapterUrl(
+        latestReading.classSlug,
+        latestReading.subjectSlug,
+        latestReading.chapterSlug,
+        latestReading.lastModule,
+        latestReading.medium,
+      )
+    : buildExploreUrl(medium);
 
   const displayName = user?.displayName || (isHi ? 'NCERT विद्यार्थी' : 'Student Learner');
   const isDark = theme === 'dark';
+  const isAdminAccount =
+    Boolean(user?.emailVerified) &&
+    (user?.email || '').toLowerCase() === 'pardeep1984@gmail.com';
+  const [refreshingCache, setRefreshingCache] = useState(false);
+  const [cacheRefreshedMsg, setCacheRefreshedMsg] = useState<string | null>(null);
+
+  const handleRefreshPublishedCache = async () => {
+    if (!user || refreshingCache) return;
+    setRefreshingCache(true);
+    setCacheRefreshedMsg(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/revalidate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      if (res.ok) {
+        try {
+          window.localStorage.removeItem('ncert_catalog_manifest_v1');
+        } catch {
+          // Ignore storage errors
+        }
+        setCacheRefreshedMsg('Catalog & sitemap refreshed');
+      } else {
+        setCacheRefreshedMsg('Could not refresh cache');
+      }
+    } catch {
+      setCacheRefreshedMsg('Could not refresh cache');
+    } finally {
+      setRefreshingCache(false);
+    }
+  };
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -268,6 +316,26 @@ export function StudentProfileDashboard({
               </label>
             )}
 
+            {isAdminAccount && (
+              <button
+                type="button"
+                onClick={handleRefreshPublishedCache}
+                disabled={refreshingCache}
+                title="Purge cached curriculum hubs, catalog manifest, and sitemaps"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950 whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshingCache ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {refreshingCache
+                    ? 'Refreshing...'
+                    : cacheRefreshedMsg || 'Refresh Catalog Cache'}
+                </span>
+              </button>
+            )}
+
             {user ? (
               <button
                 type="button"
@@ -348,7 +416,7 @@ export function StudentProfileDashboard({
         </div>
 
         <Link
-          href={`/${medium}/saved`}
+          href={buildSavedUrl(medium)}
           className="group rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 transition-colors hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
         >
           <div className="flex items-center justify-between gap-2">
@@ -636,7 +704,7 @@ export function StudentProfileDashboard({
                 Complete any chapter MCQ quiz to unlock accuracy trends and mastery insights.
               </p>
               <Link
-                href={`/${medium}/explore`}
+                href={buildExploreUrl(medium)}
                 className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
               >
                 <span>Find a Chapter Quiz</span>
@@ -747,7 +815,7 @@ export function StudentProfileDashboard({
               <span>{isHi ? 'हाल के अध्याय' : 'Recent Chapters'}</span>
             </h2>
             <Link
-              href={`/${medium}/saved`}
+              href={buildSavedUrl(medium)}
               className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
             >
               Saved ({bookmarks.length})
@@ -760,7 +828,7 @@ export function StudentProfileDashboard({
                 No chapters opened yet. Start reading any NCERT chapter to build your streak.
               </p>
               <Link
-                href={`/${medium}/explore`}
+                href={buildExploreUrl(medium)}
                 className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
               >
                 Explore Published Chapters
@@ -772,7 +840,13 @@ export function StudentProfileDashboard({
               {progressList.slice(0, 8).map((item, idx) => (
                 <li key={item.chapterKey} className="py-2.5 first:pt-0 last:pb-0">
                   <Link
-                    href={`/${item.medium}/${item.classSlug}/${item.subjectSlug}/${item.chapterSlug}/${item.lastModule}`}
+                    href={buildChapterUrl(
+                      item.classSlug,
+                      item.subjectSlug,
+                      item.chapterSlug,
+                      item.lastModule,
+                      item.medium,
+                    )}
                     className="flex items-center justify-between gap-2.5 group"
                   >
                     <div className="min-w-0">

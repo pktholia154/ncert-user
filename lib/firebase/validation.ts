@@ -1,5 +1,20 @@
 export const VALID_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
-export const VALID_MEDIUMS = ['en', 'hi'] as const;
+export const VALID_MEDIUMS = [
+  'en',
+  'hi',
+  'ta',
+  'te',
+  'kn',
+  'ml',
+  'mr',
+  'gu',
+  'bn',
+  'pa',
+  'ur',
+  'or',
+  'as',
+] as const;
+export const VALID_CONTENT_MEDIUMS = [...VALID_MEDIUMS, 'nil'] as const;
 export const VALID_MODULES = [
   'overview',
   'notes',
@@ -10,6 +25,7 @@ export const VALID_MODULES = [
 export const VALID_QUIZ_TIERS = ['foundation', 'board', 'competitive'] as const;
 
 export type MediumCode = (typeof VALID_MEDIUMS)[number];
+export type ContentMediumCode = (typeof VALID_CONTENT_MEDIUMS)[number];
 export type StudyModuleSlug = (typeof VALID_MODULES)[number];
 export type QuizTier = (typeof VALID_QUIZ_TIERS)[number];
 
@@ -111,7 +127,9 @@ export function validateStudyProgressPayload(
 
   if (payload.userId !== authUid) return { valid: false, reason: 'userId mismatch' };
   if (payload.chapterKey !== chapterKey) return { valid: false, reason: 'chapterKey mismatch' };
-  if (!VALID_MEDIUMS.includes(payload.medium as MediumCode)) return { valid: false, reason: 'Invalid medium' };
+  if (!VALID_CONTENT_MEDIUMS.includes(payload.medium as ContentMediumCode)) {
+    return { valid: false, reason: 'Invalid medium' };
+  }
   if (typeof payload.classSlug !== 'string' || payload.classSlug.length < 1 || payload.classSlug.length > 64) {
     return { valid: false, reason: 'Invalid classSlug' };
   }

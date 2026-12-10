@@ -3,6 +3,8 @@
 @import "katex/dist/katex.min.css";
 
 :root {
+  color-scheme: light;
+  --header-height: 3rem;
   --surface-canvas: #ffffff;
   --surface-subtle: #f8fafc;
   --surface-elevated: #ffffff;
@@ -18,7 +20,14 @@
   --ring-focus: #4f46e5;
 }
 
+@media (min-width: 640px) {
+  :root {
+    --header-height: 3.25rem;
+  }
+}
+
 .dark {
+  color-scheme: dark;
   --surface-canvas: #0b1120;
   --surface-subtle: #0f172a;
   --surface-elevated: #111827;
@@ -105,6 +114,14 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.safe-top-header {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.sticky-below-header {
+  top: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 }
 
 .safe-bottom-nav {

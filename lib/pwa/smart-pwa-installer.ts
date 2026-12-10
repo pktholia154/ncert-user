@@ -76,7 +76,7 @@ interface ExtendedWindow extends Window {
 
 const INSTALLED_STORAGE_KEY = 'ncert_plus_pwa_installed_v1';
 const FUNNEL_STORAGE_KEY = 'ncert_plus_pwa_funnel_v1';
-const SW_RELOAD_GUARD_KEY = 'ncert_plus_sw_reloaded_v4';
+const SW_RELOAD_GUARD_KEY = 'ncert_plus_sw_reloaded_v5';
 const SW_UPDATE_INTERVAL_MS = 15 * 60 * 1000;
 const CANONICAL_PWA_ORIGIN = 'https://ncert-ed.com';
 

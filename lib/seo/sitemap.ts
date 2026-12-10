@@ -1,3 +1,15 @@
+import {
+  DEFAULT_LANG,
+  NIL_MEDIUM,
+  SUPPORTED_MEDIUMS,
+  buildBookUrl,
+  buildChapterUrl,
+  buildClassUrl,
+  buildExploreUrl,
+  buildHomeUrl,
+  resolvePublishedModules,
+} from '@/lib/i18n/languages';
+import type { SitemapTaxonomyBundle } from '@/lib/data/firestore-reader';
 import type {
   ChapterSummaryDTO,
   ClassDTO,
@@ -10,6 +22,7 @@ import type {
 import {
   buildOgImageUrl,
   formatModuleLabel,
+  getCanonicalUrl,
   getSiteBaseUrl,
 } from '@/lib/seo/structured-data';
 
@@ -18,25 +31,6 @@ import {
  * for fast edge streaming, clean GSC per-shard index diagnostics, and zero truncation.
  */
 export const SITEMAP_SHARD_LIMIT = 5000;
-
-const CANONICAL_MODULES: readonly ModuleSlug[] = [
-  'overview',
-  'notes',
-  'solutions',
-  'important-questions',
-  'quiz',
-];
-
-const MODULE_ALIAS_LOOKUP: Record<string, ModuleSlug> = {
-  overview: 'overview',
-  notes: 'notes',
-  'revision-notes': 'notes',
-  solutions: 'solutions',
-  'ncert-solutions': 'solutions',
-  'important-questions': 'important-questions',
-  quiz: 'quiz',
-  'mcq-quiz': 'quiz',
-};
 
 export interface BuiltSitemapBundle {
   manifest: SitemapShardManifestItem[];
@@ -53,10 +47,6 @@ export function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-/**
- * Normalizes an ISO-8601 timestamp string to a valid UTC ISO string.
- * Returns null if invalid so callers never fabricate artificial `new Date()` timestamps.
- */
 export function normalizeIsoTimestamp(raw: string | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const parsed = Date.parse(raw);
@@ -64,9 +54,6 @@ export function normalizeIsoTimestamp(raw: string | undefined): string | null {
   return new Date(parsed).toISOString();
 }
 
-/**
- * Computes the exact chronological maximum ISO-8601 timestamp across a list of entries.
- */
 export function computeMaxIsoTimestamp(dates: Array<string | undefined>): string {
   let maxMs = -1;
   let maxIso = '';
@@ -81,51 +68,79 @@ export function computeMaxIsoTimestamp(dates: Array<string | undefined>): string
   return maxIso || '2026-01-01T00:00:00.000Z';
 }
 
-function resolvePublishedModules(chapter: ChapterSummaryDTO): ModuleSlug[] {
-  if (!Array.isArray(chapter.availableModules) || chapter.availableModules.length === 0) {
-    return [...CANONICAL_MODULES];
-  }
-  const availableSet = new Set<ModuleSlug>(['overview']);
-  for (const raw of chapter.availableModules) {
-    const mapped = MODULE_ALIAS_LOOKUP[String(raw).toLowerCase()];
-    if (mapped) availableSet.add(mapped);
-  }
-  return CANONICAL_MODULES.filter((mod) => availableSet.has(mod));
+function getBookCrossMediumKey(classSlug: string, book: { bookCode?: string; slug: string }): string {
+  const identity = (book.bookCode || book.slug).trim().toLowerCase();
+  return `${classSlug.toLowerCase()}::${identity}`;
 }
 
-function buildLookupIndex(taxonomy: TaxonomyDTO) {
-  const hasHome = taxonomy.classes.length > 0;
-  const classSlugs = new Set<string>();
-  const bookKeys = new Set<string>();
-  const chapterModules = new Map<string, Set<ModuleSlug>>();
+interface CrossMediumIndex {
+  homeMediums: MediumId[];
+  classMediums: Map<string, Set<MediumId>>;
+  /** key: `${classSlug}::${bookCode || slug}` -> Map<MediumId, absoluteUrl> */
+  bookUrls: Map<string, Map<MediumId, string>>;
+  /** key: `${conceptKey}::${moduleSlug}` -> Map<MediumId, absoluteUrl> */
+  chapterConceptUrls: Map<string, Map<MediumId, string>>;
+}
 
-  for (const cls of taxonomy.classes) {
-    if (cls.books.length === 0) continue;
-    classSlugs.add(cls.slug);
-    for (const book of cls.books) {
-      if (book.chapters.length === 0) continue;
-      bookKeys.add(`${cls.slug}/${book.slug}`);
-      for (const ch of book.chapters) {
-        const key = `${cls.slug}/${book.slug}/${ch.chapterSlug}`;
-        chapterModules.set(key, new Set(resolvePublishedModules(ch)));
+function buildCrossMediumIndex(bundle: SitemapTaxonomyBundle): CrossMediumIndex {
+  const homeMediums: MediumId[] = [];
+  const classMediums = new Map<string, Set<MediumId>>();
+  const bookUrls = new Map<string, Map<MediumId, string>>();
+  const chapterConceptUrls = new Map<string, Map<MediumId, string>>();
+
+  for (const m of bundle.publishedMediums) {
+    const tax = bundle.byMedium.get(m);
+    if (!tax || tax.classes.length === 0) continue;
+    homeMediums.push(m);
+
+    for (const cls of tax.classes) {
+      if (cls.books.length === 0) continue;
+      if (!classMediums.has(cls.slug)) classMediums.set(cls.slug, new Set());
+      classMediums.get(cls.slug)!.add(m);
+
+      for (const book of cls.books) {
+        if (book.medium === NIL_MEDIUM || book.chapters.length === 0) continue;
+        const bk = getBookCrossMediumKey(cls.slug, book);
+        if (!bookUrls.has(bk)) bookUrls.set(bk, new Map());
+        bookUrls.get(bk)!.set(m, getCanonicalUrl(buildBookUrl(cls.slug, book.slug, m)));
+
+        for (const ch of book.chapters) {
+          if (ch.medium === NIL_MEDIUM) continue;
+          const mods = resolvePublishedModules(ch.availableModules);
+          for (const mod of mods) {
+            const key = `${ch.conceptKey}::${mod}`;
+            if (!chapterConceptUrls.has(key)) chapterConceptUrls.set(key, new Map());
+            chapterConceptUrls
+              .get(key)!
+              .set(m, getCanonicalUrl(buildChapterUrl(cls.slug, book.slug, ch.chapterSlug, mod, m)));
+          }
+        }
       }
     }
   }
 
-  return { hasHome, classSlugs, bookKeys, chapterModules };
+  return { homeMediums, classMediums, bookUrls, chapterConceptUrls };
 }
 
-function buildReciprocalAlternates(
-  baseUrl: string,
-  suffix: string,
-  hasCounterpart: boolean,
+function formatAlternatesFromMap(
+  urlByMedium: Map<MediumId, string>,
 ): Array<{ hreflang: string; href: string }> | undefined {
-  if (!hasCounterpart) return undefined;
-  return [
-    { hreflang: 'en', href: `${baseUrl}/en${suffix}` },
-    { hreflang: 'hi', href: `${baseUrl}/hi${suffix}` },
-    { hreflang: 'x-default', href: `${baseUrl}/en${suffix}` },
-  ];
+  if (urlByMedium.size <= 1) return undefined;
+
+  const ordered = SUPPORTED_MEDIUMS.filter((m) => urlByMedium.has(m));
+  if (ordered.length <= 1) return undefined;
+
+  const list: Array<{ hreflang: string; href: string }> = ordered.map((m) => ({
+    hreflang: m,
+    href: urlByMedium.get(m)!,
+  }));
+
+  const defaultMedium = ordered.includes(DEFAULT_LANG) ? DEFAULT_LANG : ordered[0];
+  list.push({
+    hreflang: 'x-default',
+    href: urlByMedium.get(defaultMedium)!,
+  });
+  return list;
 }
 
 function pushChunkedShards(
@@ -133,16 +148,23 @@ function pushChunkedShards(
   entries: SitemapUrlEntry[],
   baseUrl: string,
   maxPerShard: number,
+  seenLocs: Set<string>,
   manifest: SitemapShardManifestItem[],
   shardsById: Map<string, SitemapUrlEntry[]>,
 ) {
-  if (entries.length === 0) return;
+  const deduped: SitemapUrlEntry[] = [];
+  for (const entry of entries) {
+    if (seenLocs.has(entry.loc)) continue;
+    seenLocs.add(entry.loc);
+    deduped.push(entry);
+  }
+  if (deduped.length === 0) return;
 
   const safeLimit = Math.max(1, Math.min(50000, Math.floor(maxPerShard)));
-  const totalPages = Math.ceil(entries.length / safeLimit);
+  const totalPages = Math.ceil(deduped.length / safeLimit);
 
   for (let page = 0; page < totalPages; page++) {
-    const slice = entries.slice(page * safeLimit, (page + 1) * safeLimit);
+    const slice = deduped.slice(page * safeLimit, (page + 1) * safeLimit);
     const id = totalPages === 1 ? baseId : `${baseId}-${page + 1}`;
     const filename = `${id}.xml`;
     const lastmod = computeMaxIsoTimestamp(slice.map((e) => e.lastmod));
@@ -160,22 +182,25 @@ function pushChunkedShards(
 
 function buildHubEntriesForMedium(
   taxonomy: TaxonomyDTO,
-  otherLookup: ReturnType<typeof buildLookupIndex>,
-  baseUrl: string,
+  index: CrossMediumIndex,
 ): SitemapUrlEntry[] {
-  const medium: MediumId = taxonomy.medium;
+  const medium = taxonomy.medium;
   const entries: SitemapUrlEntry[] = [];
-
   if (taxonomy.classes.length === 0) return entries;
 
   const homeLastmod =
     normalizeIsoTimestamp(taxonomy.updatedAt) ??
     computeMaxIsoTimestamp(taxonomy.classes.map((c) => c.updatedAt));
 
+  // 1. Medium Home Hub (`/` for en, `/hi` for hi, `/ta` for ta, ...)
+  const homeAlts = new Map<MediumId, string>();
+  for (const m of index.homeMediums) {
+    homeAlts.set(m, getCanonicalUrl(buildHomeUrl(m)));
+  }
   entries.push({
-    loc: `${baseUrl}/${medium}`,
+    loc: getCanonicalUrl(buildHomeUrl(medium)),
     lastmod: homeLastmod,
-    alternates: buildReciprocalAlternates(baseUrl, '', otherLookup.hasHome),
+    alternates: formatAlternatesFromMap(homeAlts),
     images: [
       {
         loc: buildOgImageUrl({
@@ -189,10 +214,15 @@ function buildHubEntriesForMedium(
     ],
   });
 
+  // 2. Medium Explore Hub (`/explore` for en, `/hi/explore` for hi, ...)
+  const exploreAlts = new Map<MediumId, string>();
+  for (const m of index.homeMediums) {
+    exploreAlts.set(m, getCanonicalUrl(buildExploreUrl(m)));
+  }
   entries.push({
-    loc: `${baseUrl}/${medium}/explore`,
+    loc: getCanonicalUrl(buildExploreUrl(medium)),
     lastmod: homeLastmod,
-    alternates: buildReciprocalAlternates(baseUrl, '/explore', otherLookup.hasHome),
+    alternates: formatAlternatesFromMap(exploreAlts),
     images: [
       {
         loc: buildOgImageUrl({
@@ -214,14 +244,15 @@ function buildHubEntriesForMedium(
       normalizeIsoTimestamp(cls.updatedAt) ??
       computeMaxIsoTimestamp(cls.books.map((b) => b.updatedAt));
 
+    const clsAlts = new Map<MediumId, string>();
+    for (const m of index.classMediums.get(cls.slug) ?? []) {
+      clsAlts.set(m, getCanonicalUrl(buildClassUrl(cls.slug, m)));
+    }
+
     entries.push({
-      loc: `${baseUrl}/${medium}/${cls.slug}`,
+      loc: getCanonicalUrl(buildClassUrl(cls.slug, medium)),
       lastmod: classLastmod,
-      alternates: buildReciprocalAlternates(
-        baseUrl,
-        `/${cls.slug}`,
-        otherLookup.classSlugs.has(cls.slug),
-      ),
+      alternates: formatAlternatesFromMap(clsAlts),
       images: [
         {
           loc: buildOgImageUrl({
@@ -232,20 +263,19 @@ function buildHubEntriesForMedium(
       ],
     });
 
+    // Only emit non-'nil' book hubs here; 'nil' language subjects live ONCE in `languages-hubs.xml`
     for (const book of cls.books) {
-      if (book.chapters.length === 0) continue;
+      if (book.medium === NIL_MEDIUM || book.chapters.length === 0) continue;
       const bookLastmod =
         normalizeIsoTimestamp(book.updatedAt) ??
         computeMaxIsoTimestamp(book.chapters.map((ch) => ch.updatedAt));
 
+      const bkAlts = index.bookUrls.get(getBookCrossMediumKey(cls.slug, book));
+
       entries.push({
-        loc: `${baseUrl}/${medium}/${cls.slug}/${book.slug}`,
+        loc: getCanonicalUrl(buildBookUrl(cls.slug, book.slug, medium)),
         lastmod: bookLastmod,
-        alternates: buildReciprocalAlternates(
-          baseUrl,
-          `/${cls.slug}/${book.slug}`,
-          otherLookup.bookKeys.has(`${cls.slug}/${book.slug}`),
-        ),
+        alternates: bkAlts ? formatAlternatesFromMap(bkAlts) : undefined,
         images: [
           {
             loc: buildOgImageUrl({
@@ -264,16 +294,17 @@ function buildHubEntriesForMedium(
 function buildClassChapterEntries(
   medium: MediumId,
   cls: ClassDTO,
-  otherLookup: ReturnType<typeof buildLookupIndex>,
-  baseUrl: string,
+  index: CrossMediumIndex,
 ): SitemapUrlEntry[] {
   const entries: SitemapUrlEntry[] = [];
 
   for (const book of cls.books) {
+    // Exclude 'nil' language subjects (they live once in `languages-{classSlug}.xml`)
+    if (book.medium === NIL_MEDIUM) continue;
+
     for (const ch of book.chapters) {
-      const chapterKey = `${cls.slug}/${book.slug}/${ch.chapterSlug}`;
-      const otherMods = otherLookup.chapterModules.get(chapterKey);
-      const publishedModules = resolvePublishedModules(ch);
+      if (ch.medium === NIL_MEDIUM) continue;
+      const publishedModules = resolvePublishedModules(ch.availableModules);
       const chLastmod =
         normalizeIsoTimestamp(ch.updatedAt) ??
         normalizeIsoTimestamp(book.updatedAt) ??
@@ -281,16 +312,78 @@ function buildClassChapterEntries(
         '2026-01-01T00:00:00.000Z';
 
       for (const mod of publishedModules) {
-        const suffix = `/${cls.slug}/${book.slug}/${ch.chapterSlug}/${mod}`;
+        const conceptAlts = index.chapterConceptUrls.get(`${ch.conceptKey}::${mod}`);
         const moduleLabel = formatModuleLabel(mod);
         entries.push({
-          loc: `${baseUrl}/${medium}${suffix}`,
+          loc: getCanonicalUrl(buildChapterUrl(cls.slug, book.slug, ch.chapterSlug, mod, medium)),
           lastmod: chLastmod,
-          alternates: buildReciprocalAlternates(
-            baseUrl,
-            suffix,
-            Boolean(otherMods?.has(mod)),
+          alternates: conceptAlts ? formatAlternatesFromMap(conceptAlts) : undefined,
+          images: [
+            {
+              loc: buildOgImageUrl({
+                title: `${ch.title} — ${moduleLabel}`,
+                badge: `${cls.name} ${book.subjectName} · ${moduleLabel}`,
+              }),
+            },
+          ],
+        });
+      }
+    }
+  }
+
+  return entries;
+}
+
+function buildNilLanguageHubEntries(nilClasses: ClassDTO[]): SitemapUrlEntry[] {
+  const entries: SitemapUrlEntry[] = [];
+  const sorted = [...nilClasses].sort((a, b) => a.gradeNumber - b.gradeNumber);
+
+  for (const cls of sorted) {
+    for (const book of cls.books) {
+      if (book.chapters.length === 0) continue;
+      const bookLastmod =
+        normalizeIsoTimestamp(book.updatedAt) ??
+        computeMaxIsoTimestamp(book.chapters.map((ch) => ch.updatedAt));
+
+      // Single canonical root URL, ZERO cross-medium hreflang alternates
+      entries.push({
+        loc: getCanonicalUrl(buildBookUrl(cls.slug, book.slug, NIL_MEDIUM)),
+        lastmod: bookLastmod,
+        images: [
+          {
+            loc: buildOgImageUrl({
+              title: `${book.title} — ${cls.name}`,
+              badge: `${cls.name} · ${book.subjectName}`,
+            }),
+          },
+        ],
+      });
+    }
+  }
+
+  return entries;
+}
+
+function buildNilClassChapterEntries(cls: ClassDTO): SitemapUrlEntry[] {
+  const entries: SitemapUrlEntry[] = [];
+
+  for (const book of cls.books) {
+    for (const ch of book.chapters) {
+      const publishedModules = resolvePublishedModules(ch.availableModules);
+      const chLastmod =
+        normalizeIsoTimestamp(ch.updatedAt) ??
+        normalizeIsoTimestamp(book.updatedAt) ??
+        normalizeIsoTimestamp(cls.updatedAt) ??
+        '2026-01-01T00:00:00.000Z';
+
+      for (const mod of publishedModules) {
+        const moduleLabel = formatModuleLabel(mod);
+        // Single canonical root URL, ZERO cross-medium hreflang alternates
+        entries.push({
+          loc: getCanonicalUrl(
+            buildChapterUrl(cls.slug, book.slug, ch.chapterSlug, mod, NIL_MEDIUM),
           ),
+          lastmod: chLastmod,
           images: [
             {
               loc: buildOgImageUrl({
@@ -308,45 +401,77 @@ function buildClassChapterEntries(
 }
 
 /**
- * Builds a complete, semantically organized, capacity-bounded sitemap architecture
- * ready for tens of thousands of curriculum pages:
- * - `{medium}-hubs.xml` (medium home, class hubs, textbook hubs — auto-paginated if > limit)
- * - `{medium}-{classSlug}.xml` (all published chapter modules per class — auto-paginated `-1`, `-2`, ... if > limit)
- * Empty mediums/classes are omitted cleanly so GSC never sees 0-URL shards.
+ * Permanent, future-proof sharded sitemap architecture:
+ * - `{medium}-hubs.xml` (home, explore, class hubs, and medium-specific book hubs)
+ * - `{medium}-{classSlug}.xml` (medium-specific chapter modules with conceptKey-matched reciprocal hreflang)
+ * - `languages-hubs.xml` & `languages-{classSlug}.xml` (single canonical root URLs for `medium: 'nil'` language subjects — zero duplicates!)
+ * Automatically scales across any number of published mediums (en, hi, ta, te, ...) and omits empty shards.
  */
 export function buildSitemapShards(
-  enTax: TaxonomyDTO,
-  hiTax: TaxonomyDTO,
+  bundle: SitemapTaxonomyBundle,
   maxPerShard = SITEMAP_SHARD_LIMIT,
 ): BuiltSitemapBundle {
   const baseUrl = getSiteBaseUrl();
-  const enLookup = buildLookupIndex(enTax);
-  const hiLookup = buildLookupIndex(hiTax);
-
+  const index = buildCrossMediumIndex(bundle);
+  const seenLocs = new Set<string>();
   const manifest: SitemapShardManifestItem[] = [];
   const shardsById = new Map<string, SitemapUrlEntry[]>();
 
-  const pairs: Array<{ tax: TaxonomyDTO; otherLookup: ReturnType<typeof buildLookupIndex> }> = [
-    { tax: enTax, otherLookup: hiLookup },
-    { tax: hiTax, otherLookup: enLookup },
-  ];
+  // 1. Medium-specific hubs & chapter shards (only published mediums)
+  for (const medium of bundle.publishedMediums) {
+    const tax = bundle.byMedium.get(medium);
+    if (!tax || tax.classes.length === 0) continue;
 
-  for (const { tax, otherLookup } of pairs) {
-    if (tax.classes.length === 0) continue;
+    const hubEntries = buildHubEntriesForMedium(tax, index);
+    pushChunkedShards(
+      `${medium}-hubs`,
+      hubEntries,
+      baseUrl,
+      maxPerShard,
+      seenLocs,
+      manifest,
+      shardsById,
+    );
 
-    // 1. Structural Hubs Shard (`en-hubs.xml`, `hi-hubs.xml`)
-    const hubEntries = buildHubEntriesForMedium(tax, otherLookup, baseUrl);
-    pushChunkedShards(`${tax.medium}-hubs`, hubEntries, baseUrl, maxPerShard, manifest, shardsById);
-
-    // 2. Per-Class Chapter Module Shards (`en-class-6.xml`, `en-class-10-1.xml`, ...)
     const sortedClasses = [...tax.classes].sort((a, b) => a.gradeNumber - b.gradeNumber);
     for (const cls of sortedClasses) {
-      const classEntries = buildClassChapterEntries(tax.medium, cls, otherLookup, baseUrl);
+      const classEntries = buildClassChapterEntries(medium, cls, index);
       pushChunkedShards(
-        `${tax.medium}-${cls.slug}`,
+        `${medium}-${cls.slug}`,
         classEntries,
         baseUrl,
         maxPerShard,
+        seenLocs,
+        manifest,
+        shardsById,
+      );
+    }
+  }
+
+  // 2. Dedicated single-canonical shards for `medium: 'nil'` language subjects (zero duplicates)
+  if (bundle.nilClasses.length > 0) {
+    const nilHubEntries = buildNilLanguageHubEntries(bundle.nilClasses);
+    pushChunkedShards(
+      'languages-hubs',
+      nilHubEntries,
+      baseUrl,
+      maxPerShard,
+      seenLocs,
+      manifest,
+      shardsById,
+    );
+
+    const sortedNilClasses = [...bundle.nilClasses].sort(
+      (a, b) => a.gradeNumber - b.gradeNumber,
+    );
+    for (const cls of sortedNilClasses) {
+      const nilClassEntries = buildNilClassChapterEntries(cls);
+      pushChunkedShards(
+        `languages-${cls.slug}`,
+        nilClassEntries,
+        baseUrl,
+        maxPerShard,
+        seenLocs,
         manifest,
         shardsById,
       );
@@ -357,9 +482,6 @@ export function buildSitemapShards(
   return { manifest, shardsById, totalUrls };
 }
 
-/**
- * Serializes a clean, GSC-compliant `<sitemapindex>` XML document.
- */
 export function renderSitemapIndexXml(manifest: SitemapShardManifestItem[]): string {
   const itemsXml = manifest
     .map(
@@ -376,13 +498,6 @@ ${itemsXml}
 </sitemapindex>`;
 }
 
-/**
- * Serializes a clean, GSC-compliant `<urlset>` XML document:
- * - Includes `<lastmod>` (accurate substantive content timestamp)
- * - Includes `<image:image><image:loc>` for visual/Discover/AI card discovery
- * - Includes reciprocal `<xhtml:link rel="alternate" hreflang="...">` only when verified
- * - Omits deprecated `<priority>`, `<changefreq>`, `<image:title>`, and `<image:caption>`
- */
 export function renderSitemapUrlsetXml(entries: SitemapUrlEntry[]): string {
   const hasAlternates = entries.some((e) => e.alternates && e.alternates.length > 0);
   const hasImages = entries.some((e) => e.images && e.images.length > 0);

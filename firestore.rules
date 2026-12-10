@@ -43,7 +43,13 @@ service cloud.firestore {
     }
 
     function isValidMedium(val) {
-      return val is string && val.size() <= 10 && (val == 'en' || val == 'hi');
+      return val is string && val.size() <= 10 && val in [
+        'en', 'hi', 'ta', 'te', 'kn', 'ml', 'mr', 'gu', 'bn', 'pa', 'ur', 'or', 'as'
+      ];
+    }
+
+    function isValidContentMedium(val) {
+      return isValidMedium(val) || (val is string && val == 'nil');
     }
 
     function isValidModule(val) {
@@ -89,7 +95,7 @@ service cloud.firestore {
         ])
         && data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid && data.userId == userId
         && data.chapterKey is string && isValidId(data.chapterKey) && data.chapterKey == chapterKey
-        && isValidMedium(data.medium)
+        && isValidContentMedium(data.medium)
         && data.classSlug is string && data.classSlug.size() >= 1 && data.classSlug.size() <= 64
         && data.subjectSlug is string && data.subjectSlug.size() >= 1 && data.subjectSlug.size() <= 64
         && data.chapterSlug is string && data.chapterSlug.size() >= 1 && data.chapterSlug.size() <= 128

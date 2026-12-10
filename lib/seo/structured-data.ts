@@ -1,3 +1,13 @@
+import {
+  DEFAULT_LANG,
+  LANGUAGE_META,
+  SUPPORTED_MEDIUMS,
+  buildBookUrl,
+  buildChapterUrl,
+  buildClassUrl,
+  buildExploreUrl,
+  buildHomeUrl,
+} from '@/lib/i18n/languages';
 import type {
   BookDTO,
   ChapterFullDTO,
@@ -29,34 +39,61 @@ export function getSiteBaseUrl(): string {
   return DEFAULT_SITE_URL;
 }
 
+/**
+ * Permanent canonical URL builder:
+ * - Root `'/'` resolves to `https://ncert-ed.com/` (English default, zero `/en` prefix).
+ * - Non-root paths strip trailing slashes (`https://ncert-ed.com/class-10`, `https://ncert-ed.com/hi/class-10`).
+ */
 export function getCanonicalUrl(pathname: string): string {
   const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
-  const normalized = cleanPath === '/' ? '/en' : cleanPath.replace(/\/+$/, '');
+  const normalized = cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '');
   return `${getSiteBaseUrl()}${normalized}`;
 }
 
+/**
+ * Builds absolute `hreflang` alternate map from a suffix shared across mediums.
+ * Uses permanent root URLs for `'en'` and `/${lang}` prefixes for regional mediums.
+ */
 export function getHreflangAlternates(
   pathWithoutMedium: string,
-  availableMediums: readonly MediumId[] = ['en', 'hi'],
+  availableMediums: readonly MediumId[] = ['en'],
 ): Record<string, string> {
-  const suffix = pathWithoutMedium
+  const cleanSuffix = pathWithoutMedium
     ? pathWithoutMedium.startsWith('/')
-      ? pathWithoutMedium
-      : `/${pathWithoutMedium}`
+      ? pathWithoutMedium.replace(/\/+$/, '')
+      : `/${pathWithoutMedium.replace(/\/+$/, '')}`
     : '';
-  const base = getSiteBaseUrl();
-  const unique = Array.from(new Set(availableMediums));
+
+  const pathMap: Partial<Record<MediumId, string>> = {};
+  for (const m of availableMediums) {
+    pathMap[m] =
+      m === DEFAULT_LANG ? cleanSuffix || '/' : `/${m}${cleanSuffix}`;
+  }
+
+  return buildHreflangAlternatesFromMap(pathMap);
+}
+
+/**
+ * Builds absolute `hreflang` alternates from an explicit per-medium pathname map
+ * (supports `conceptKey`-matched chapters with translated slugs across languages).
+ * Returns `{}` for language-agnostic (`'nil'`) subjects with no cross-medium alternates.
+ */
+export function buildHreflangAlternatesFromMap(
+  pathMap: Partial<Record<MediumId, string>>,
+): Record<string, string> {
+  const orderedMediums = SUPPORTED_MEDIUMS.filter((m) => Boolean(pathMap[m]));
+  if (orderedMediums.length === 0) return {};
+
   const alternates: Record<string, string> = {};
-
-  if (unique.includes('en')) {
-    alternates.en = `${base}/en${suffix}`;
-  }
-  if (unique.includes('hi')) {
-    alternates.hi = `${base}/hi${suffix}`;
+  for (const m of orderedMediums) {
+    const p = pathMap[m]!;
+    alternates[m] = getCanonicalUrl(p);
   }
 
-  const defaultMedium: MediumId = unique.includes('en') ? 'en' : unique[0] ?? 'en';
-  alternates['x-default'] = `${base}/${defaultMedium}${suffix}`;
+  const defaultMedium: MediumId = orderedMediums.includes(DEFAULT_LANG)
+    ? DEFAULT_LANG
+    : orderedMediums[0];
+  alternates['x-default'] = getCanonicalUrl(pathMap[defaultMedium]!);
 
   return alternates;
 }
@@ -136,11 +173,6 @@ const DANGLING_TAIL_MODIFIERS = new Set([
   'various',
 ]);
 
-/**
- * Repairs unclosed parentheses (e.g. `(Class 6` or `(Class`) and cleans
- * truncated CMS/Firestore titles so `<title>`, `og:title`, and `twitter:title`
- * are always balanced, readable, and complete.
- */
 export function sanitizeMetaTitle(
   rawTitle: string | undefined,
   fallbackTitle: string,
@@ -152,7 +184,6 @@ export function sanitizeMetaTitle(
 
   if (!text) return SITE_NAME;
 
-  // Repair unclosed trailing parentheses like "(Class 6" or "(Class"
   const lastOpen = text.lastIndexOf('(');
   const lastClose = text.lastIndexOf(')');
   if (lastOpen > lastClose) {
@@ -178,7 +209,6 @@ export function sanitizeMetaTitle(
     }
   }
 
-  // Balance any stray unmatched closing parenthesis or square bracket
   const openCount = (text.match(/\(/g) || []).length;
   const closeCount = (text.match(/\)/g) || []).length;
   if (closeCount > openCount) {
@@ -190,10 +220,8 @@ export function sanitizeMetaTitle(
     text = text.slice(0, openBracket).replace(/[\s\-–—:,;]+$/, '').trim();
   }
 
-  // Strip trailing dangling punctuation
   text = text.replace(/[\s\-–—:,;]+$/, '').trim();
 
-  // If still excessively long, shorten cleanly at word/delimiter boundary without leaving unclosed parens
   if (text.length > maxLength) {
     const colonIdx = text.indexOf(':');
     const parenMatch = text.match(/\(([^()]+)\)$/);
@@ -217,10 +245,6 @@ export function sanitizeMetaTitle(
   return text || stripMarkdown(fallbackTitle);
 }
 
-/**
- * Produces a complete, non-truncated meta description (<= 160 chars) ending
- * cleanly with terminal punctuation — never slicing mid-word or mid-clause.
- */
 export function sanitizeMetaDescription(
   rawDescription: string | undefined,
   fallbackDescription: string,
@@ -229,9 +253,7 @@ export function sanitizeMetaDescription(
   let text = stripMarkdown(rawDescription || '') || stripMarkdown(fallbackDescription);
   if (!text) return '';
 
-  // Repair mid-sentence Firestore descriptions lacking terminal punctuation
   if (!/[.!?।]$/.test(text)) {
-    // Drop dangling trailing clauses like ", and extended" or ", including"
     const words = text.split(/\s+/);
     const lastWord = words[words.length - 1]?.toLowerCase().replace(/[^a-z]/g, '') ?? '';
     const prevWord = words[words.length - 2]?.toLowerCase().replace(/[^a-z]/g, '') ?? '';
@@ -256,7 +278,6 @@ export function sanitizeMetaDescription(
         text = words.join(' ').replace(/[,;:\-–—]+$/, '').trim();
       }
     } else {
-      // If it ends as a comma-separated list without a final "and", complete it grammatically
       const lastComma = text.lastIndexOf(',');
       if (lastComma > 60) {
         const afterComma = text.slice(lastComma + 1).trim();
@@ -269,7 +290,6 @@ export function sanitizeMetaDescription(
     text = `${text.replace(/[,;:\-–—\s]+$/, '')}.`;
   }
 
-  // Enforce maxLength at a clean sentence or word boundary
   if (text.length > maxLength) {
     const withinLimit = text.slice(0, maxLength);
     const sentenceEnd = Math.max(
@@ -300,6 +320,24 @@ export function sanitizeMetaDescription(
 }
 
 /**
+ * Converts a BCP-47 locale tag (`en-IN`, `hi-IN`) into Open Graph `og:locale` format (`en_IN`, `hi_IN`).
+ */
+export function formatOgLocale(locale: string): string {
+  return locale.replace(/-/g, '_');
+}
+
+/**
+ * Normalizes a date string into strict ISO-8601 with UTC timezone offset (`Z`),
+ * omitting invalid timestamps so Schema.org and Open Graph never emit malformed dates.
+ */
+export function normalizeSchemaDate(raw: string | undefined): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const parsed = Date.parse(raw);
+  if (Number.isNaN(parsed)) return undefined;
+  return new Date(parsed).toISOString();
+}
+
+/**
  * Escapes `<` as `\u003c` to prevent script-tag breakout in inline JSON-LD.
  */
 export function serializeJsonLd(graph: Record<string, unknown>): string {
@@ -311,52 +349,92 @@ export interface BreadcrumbItem {
   href: string;
 }
 
-export function buildBaseGraphNodes(breadcrumbs: BreadcrumbItem[], canonicalUrl: string) {
+export function buildBaseGraphNodes(
+  breadcrumbs: BreadcrumbItem[],
+  canonicalUrl: string,
+  publishedMediums: readonly MediumId[] = ['en'],
+) {
   const baseUrl = getSiteBaseUrl();
   const orgId = `${baseUrl}/#organization`;
   const siteId = `${baseUrl}/#website`;
+  const logoId = `${baseUrl}/#logo`;
+  const languages = Array.from(
+    new Set(publishedMediums.map((m) => LANGUAGE_META[m]?.locale || 'en-IN')),
+  );
 
-  const breadcrumbNode = {
-    '@type': 'BreadcrumbList',
-    '@id': `${canonicalUrl}#breadcrumb`,
-    itemListElement: breadcrumbs.map((crumb, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      name: stripMarkdown(crumb.name),
-      item: getCanonicalUrl(crumb.href),
-    })),
-  };
+  // Google Breadcrumb guidelines require at least 2 ListItems for a valid BreadcrumbList trail.
+  // Single-item trails (e.g., Home page) must omit BreadcrumbList to avoid GSC rich-result warnings.
+  const hasValidBreadcrumb = breadcrumbs.length >= 2;
+  const breadcrumbId = hasValidBreadcrumb ? `${canonicalUrl}#breadcrumb` : undefined;
+
+  const nodes: Array<Record<string, unknown>> = [
+    {
+      '@type': 'Organization',
+      '@id': orgId,
+      name: SITE_NAME,
+      alternateName: 'NCERT-ED',
+      url: baseUrl,
+      logo: {
+        '@type': 'ImageObject',
+        '@id': logoId,
+        url: `${baseUrl}/pwa-512x512.png`,
+        contentUrl: `${baseUrl}/pwa-512x512.png`,
+        width: 512,
+        height: 512,
+        caption: SITE_NAME,
+      },
+      image: { '@id': logoId },
+    },
+    {
+      '@type': 'WebSite',
+      '@id': siteId,
+      url: baseUrl,
+      name: SITE_NAME,
+      alternateName: 'NCERT-ED',
+      publisher: { '@id': orgId },
+      inLanguage: languages.length === 1 ? languages[0] : languages,
+    },
+  ];
+
+  if (hasValidBreadcrumb && breadcrumbId) {
+    nodes.push({
+      '@type': 'BreadcrumbList',
+      '@id': breadcrumbId,
+      itemListElement: breadcrumbs.map((crumb, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: stripMarkdown(crumb.name),
+        item: getCanonicalUrl(crumb.href),
+      })),
+    });
+  }
 
   return {
     orgId,
     siteId,
-    nodes: [
-      {
-        '@type': 'Organization',
-        '@id': orgId,
-        name: SITE_NAME,
-        url: baseUrl,
-        logo: {
-          '@type': 'ImageObject',
-          url: `${baseUrl}/favicon.svg`,
-        },
-      },
-      {
-        '@type': 'WebSite',
-        '@id': siteId,
-        url: baseUrl,
-        name: SITE_NAME,
-        publisher: { '@id': orgId },
-        inLanguage: ['en-IN', 'hi-IN'],
-      },
-      breadcrumbNode,
-    ],
+    breadcrumbId,
+    nodes,
   };
 }
 
-export function buildHomeJsonLd(taxonomy: TaxonomyDTO, breadcrumbs: BreadcrumbItem[]) {
-  const canonicalUrl = getCanonicalUrl(`/${taxonomy.medium}`);
-  const { orgId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+export function buildHomeJsonLd(
+  taxonomy: TaxonomyDTO,
+  breadcrumbs: BreadcrumbItem[],
+  publishedMediums: readonly MediumId[] = [taxonomy.medium],
+) {
+  const canonicalUrl = getCanonicalUrl(buildHomeUrl(taxonomy.medium));
+  const { orgId, siteId, breadcrumbId, nodes } = buildBaseGraphNodes(
+    breadcrumbs,
+    canonicalUrl,
+    publishedMediums,
+  );
+  const dateModified = normalizeSchemaDate(taxonomy.updatedAt);
+  const pageTitle = `${SITE_NAME} — ${taxonomy.label} Curriculum Hub`;
+  const listDescription = `Complete NCERT syllabus hub for ${taxonomy.classes.length} ${taxonomy.classes.length === 1 ? 'class' : 'classes'} with ${taxonomy.stats.chapters} ${taxonomy.stats.chapters === 1 ? 'chapter' : 'chapters'}.`;
+  const ogImageUrl = buildOgImageUrl({
+    title: pageTitle,
+    badge: `NCERT+ · ${taxonomy.label}`,
+  });
 
   return {
     '@context': 'https://schema.org',
@@ -366,12 +444,12 @@ export function buildHomeJsonLd(taxonomy: TaxonomyDTO, breadcrumbs: BreadcrumbIt
         '@type': 'ItemList',
         '@id': `${canonicalUrl}#classes`,
         name: `NCERT Classes (${taxonomy.label})`,
-        description: `Complete NCERT syllabus hub for ${taxonomy.classes.length} ${taxonomy.classes.length === 1 ? 'class' : 'classes'} with ${taxonomy.stats.chapters} ${taxonomy.stats.chapters === 1 ? 'chapter' : 'chapters'} and ${taxonomy.stats.quizzes} practice questions.`,
+        description: listDescription,
         numberOfItems: taxonomy.classes.length,
         itemListElement: taxonomy.classes.map((cls, idx) => ({
           '@type': 'ListItem',
           position: idx + 1,
-          url: getCanonicalUrl(`/${taxonomy.medium}/${cls.slug}`),
+          url: getCanonicalUrl(buildClassUrl(cls.slug, taxonomy.medium)),
           name: stripMarkdown(cls.name),
         })),
       },
@@ -379,11 +457,20 @@ export function buildHomeJsonLd(taxonomy: TaxonomyDTO, breadcrumbs: BreadcrumbIt
         '@type': 'WebPage',
         '@id': `${canonicalUrl}#webpage`,
         url: canonicalUrl,
-        name: `${SITE_NAME} — ${taxonomy.label} Curriculum Hub`,
+        name: pageTitle,
+        description: listDescription,
         inLanguage: taxonomy.locale,
-        dateModified: taxonomy.updatedAt,
+        ...(dateModified ? { dateModified } : {}),
+        isPartOf: { '@id': siteId },
         publisher: { '@id': orgId },
-        breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+        },
+        mainEntity: { '@id': `${canonicalUrl}#classes` },
+        ...(breadcrumbId ? { breadcrumb: { '@id': breadcrumbId } } : {}),
       },
     ],
   };
@@ -397,11 +484,24 @@ export function buildExploreJsonLd(
     chapterSlug: string;
     title: string;
     number: number;
+    medium?: ChapterFullDTO['medium'];
   }>,
   breadcrumbs: BreadcrumbItem[],
+  publishedMediums: readonly MediumId[] = [taxonomy.medium],
 ) {
-  const canonicalUrl = getCanonicalUrl(`/${taxonomy.medium}/explore`);
-  const { orgId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+  const canonicalUrl = getCanonicalUrl(buildExploreUrl(taxonomy.medium));
+  const { orgId, siteId, breadcrumbId, nodes } = buildBaseGraphNodes(
+    breadcrumbs,
+    canonicalUrl,
+    publishedMediums,
+  );
+  const dateModified = normalizeSchemaDate(taxonomy.updatedAt);
+  const pageTitle = `Explore All NCERT Chapters (${taxonomy.label})`;
+  const description = `Complete searchable index of ${chapters.length} published NCERT chapters across ${taxonomy.stats.classes} classes.`;
+  const ogImageUrl = buildOgImageUrl({
+    title: pageTitle,
+    badge: `Explore · ${taxonomy.label}`,
+  });
 
   return {
     '@context': 'https://schema.org',
@@ -411,12 +511,20 @@ export function buildExploreJsonLd(
         '@type': 'CollectionPage',
         '@id': `${canonicalUrl}#collection`,
         url: canonicalUrl,
-        name: `Explore All NCERT Chapters (${taxonomy.label})`,
-        description: `Complete searchable index of ${chapters.length} published NCERT chapters across ${taxonomy.stats.classes} classes.`,
+        name: pageTitle,
+        description,
         inLanguage: taxonomy.locale,
-        dateModified: taxonomy.updatedAt,
+        ...(dateModified ? { dateModified } : {}),
+        isPartOf: { '@id': siteId },
         publisher: { '@id': orgId },
-        breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+        },
+        mainEntity: { '@id': `${canonicalUrl}#chapters` },
+        ...(breadcrumbId ? { breadcrumb: { '@id': breadcrumbId } } : {}),
       },
       {
         '@type': 'ItemList',
@@ -428,7 +536,13 @@ export function buildExploreJsonLd(
           position: idx + 1,
           name: `Chapter ${ch.number}: ${stripMarkdown(ch.title)}`,
           url: getCanonicalUrl(
-            `/${taxonomy.medium}/${ch.classSlug}/${ch.subjectSlug}/${ch.chapterSlug}/overview`,
+            buildChapterUrl(
+              ch.classSlug,
+              ch.subjectSlug,
+              ch.chapterSlug,
+              'overview',
+              ch.medium ?? taxonomy.medium,
+            ),
           ),
         })),
       },
@@ -441,24 +555,69 @@ export function buildClassJsonLd(
   locale: string,
   cls: ClassDTO,
   breadcrumbs: BreadcrumbItem[],
+  publishedMediums: readonly MediumId[] = [medium],
 ) {
-  const canonicalUrl = getCanonicalUrl(`/${medium}/${cls.slug}`);
-  const { orgId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+  const canonicalUrl = getCanonicalUrl(buildClassUrl(cls.slug, medium));
+  const { orgId, siteId, breadcrumbId, nodes } = buildBaseGraphNodes(
+    breadcrumbs,
+    canonicalUrl,
+    publishedMediums,
+  );
+  const dateModified = normalizeSchemaDate(cls.updatedAt);
+  const courseName = `NCERT ${cls.name} Complete Syllabus`;
+  const courseDescription = stripMarkdown(cls.overview);
+  const ogImageUrl = buildOgImageUrl({
+    title: `NCERT ${cls.name} Books, Notes & Solutions`,
+    badge: cls.name,
+  });
 
   return {
     '@context': 'https://schema.org',
     '@graph': [
       ...nodes,
       {
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
+        name: courseName,
+        description: courseDescription,
+        inLanguage: locale,
+        ...(dateModified ? { dateModified } : {}),
+        isPartOf: { '@id': siteId },
+        publisher: { '@id': orgId },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+        },
+        mainEntity: { '@id': `${canonicalUrl}#course` },
+        ...(breadcrumbId ? { breadcrumb: { '@id': breadcrumbId } } : {}),
+      },
+      {
         '@type': 'Course',
         '@id': `${canonicalUrl}#course`,
-        name: `NCERT ${cls.name} Complete Syllabus`,
-        description: stripMarkdown(cls.overview),
+        url: canonicalUrl,
+        name: courseName,
+        description: courseDescription,
         inLanguage: locale,
         educationalLevel: cls.name,
+        isAccessibleForFree: true,
         provider: { '@id': orgId },
-        dateModified: cls.updatedAt,
-        numberOfCredits: cls.bookCount,
+        ...(dateModified ? { dateModified } : {}),
+        offers: {
+          '@type': 'Offer',
+          category: 'Free',
+          price: 0,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+        hasCourseInstance: {
+          '@type': 'CourseInstance',
+          courseMode: 'online',
+          inLanguage: locale,
+        },
+        mainEntityOfPage: { '@id': `${canonicalUrl}#webpage` },
       },
       {
         '@type': 'ItemList',
@@ -469,7 +628,7 @@ export function buildClassJsonLd(
           '@type': 'ListItem',
           position: idx + 1,
           name: stripMarkdown(book.title),
-          url: getCanonicalUrl(`/${medium}/${cls.slug}/${book.slug}`),
+          url: getCanonicalUrl(buildBookUrl(cls.slug, book.slug, book.medium)),
         })),
       },
     ],
@@ -482,23 +641,69 @@ export function buildBookJsonLd(
   cls: ClassDTO,
   book: BookDTO,
   breadcrumbs: BreadcrumbItem[],
+  publishedMediums: readonly MediumId[] = [medium],
 ) {
-  const canonicalUrl = getCanonicalUrl(`/${medium}/${cls.slug}/${book.slug}`);
-  const { orgId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+  const canonicalUrl = getCanonicalUrl(buildBookUrl(cls.slug, book.slug, book.medium));
+  const { orgId, siteId, breadcrumbId, nodes } = buildBaseGraphNodes(
+    breadcrumbs,
+    canonicalUrl,
+    publishedMediums,
+  );
+  const dateModified = normalizeSchemaDate(book.updatedAt);
+  const courseName = `${stripMarkdown(book.title)} — ${cls.name}`;
+  const courseDescription = stripMarkdown(book.description);
+  const ogImageUrl = buildOgImageUrl({
+    title: courseName,
+    badge: `${cls.name} · ${book.subjectName}`,
+  });
 
   return {
     '@context': 'https://schema.org',
     '@graph': [
       ...nodes,
       {
+        '@type': 'CollectionPage',
+        '@id': `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
+        name: courseName,
+        description: courseDescription,
+        inLanguage: locale,
+        ...(dateModified ? { dateModified } : {}),
+        isPartOf: { '@id': siteId },
+        publisher: { '@id': orgId },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+        },
+        mainEntity: { '@id': `${canonicalUrl}#course` },
+        ...(breadcrumbId ? { breadcrumb: { '@id': breadcrumbId } } : {}),
+      },
+      {
         '@type': 'Course',
         '@id': `${canonicalUrl}#course`,
-        name: `${stripMarkdown(book.title)} — ${cls.name}`,
-        description: stripMarkdown(book.description),
+        url: canonicalUrl,
+        name: courseName,
+        description: courseDescription,
         inLanguage: locale,
         educationalLevel: cls.name,
+        isAccessibleForFree: true,
         provider: { '@id': orgId },
-        dateModified: book.updatedAt,
+        ...(dateModified ? { dateModified } : {}),
+        offers: {
+          '@type': 'Offer',
+          category: 'Free',
+          price: 0,
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+        },
+        hasCourseInstance: {
+          '@type': 'CourseInstance',
+          courseMode: 'online',
+          inLanguage: locale,
+        },
+        mainEntityOfPage: { '@id': `${canonicalUrl}#webpage` },
       },
       {
         '@type': 'ItemList',
@@ -509,28 +714,36 @@ export function buildBookJsonLd(
           '@type': 'ListItem',
           position: idx + 1,
           name: `Chapter ${ch.number}: ${stripMarkdown(ch.title)}`,
-          url: getCanonicalUrl(`/${medium}/${cls.slug}/${book.slug}/${ch.chapterSlug}/overview`),
+          url: getCanonicalUrl(
+            buildChapterUrl(cls.slug, book.slug, ch.chapterSlug, 'overview', ch.medium),
+          ),
         })),
       },
     ],
   };
 }
 
-/**
- * Emits GSC-compliant `LearningResource` JSON-LD with E-E-A-T `author` and `reviewedBy`
- * across all chapter modules (including `quiz`, replacing Google's Jan 2026 deprecated
- * Practice Problems / `Quiz` rich-result schema).
- */
 export function buildModuleJsonLd(
   chapter: ChapterFullDTO,
   locale: string,
   moduleSlug: ModuleSlug,
   breadcrumbs: BreadcrumbItem[],
+  publishedMediums: readonly MediumId[] = ['en'],
 ) {
   const canonicalUrl = getCanonicalUrl(
-    `/${chapter.medium}/${chapter.classSlug}/${chapter.subjectSlug}/${chapter.chapterSlug}/${moduleSlug}`,
+    buildChapterUrl(
+      chapter.classSlug,
+      chapter.subjectSlug,
+      chapter.chapterSlug,
+      moduleSlug,
+      chapter.medium,
+    ),
   );
-  const { orgId, siteId, nodes } = buildBaseGraphNodes(breadcrumbs, canonicalUrl);
+  const { orgId, siteId, breadcrumbId, nodes } = buildBaseGraphNodes(
+    breadcrumbs,
+    canonicalUrl,
+    publishedMediums,
+  );
   const moduleLabel = formatModuleLabel(moduleSlug);
   const plainTitle = stripMarkdown(chapter.title);
   const rawModuleDescription =
@@ -541,6 +754,12 @@ export function buildModuleJsonLd(
     `${moduleLabel} for NCERT ${chapter.className} ${chapter.subjectName} (${chapter.bookTitle}) Chapter ${chapter.number}: ${plainTitle}.`,
     220,
   );
+  const dateModified = normalizeSchemaDate(chapter.updatedAt);
+  const lastReviewed = normalizeSchemaDate(chapter.reviewer.verifiedDate);
+  const ogImageUrl = buildOgImageUrl({
+    title: `${plainTitle} — ${moduleLabel}`,
+    badge: `${chapter.className} ${chapter.subjectName} · ${moduleLabel}`,
+  });
 
   const authorNode = chapter.reviewer.authorName
     ? {
@@ -565,6 +784,28 @@ export function buildModuleJsonLd(
       ? chapter.conceptTags.slice(0, 8).map((tag) => stripMarkdown(tag)).filter(Boolean)
       : undefined;
 
+  const webPageNode: Record<string, unknown> = {
+    '@type': 'WebPage',
+    '@id': `${canonicalUrl}#webpage`,
+    url: canonicalUrl,
+    name: `${plainTitle} — ${moduleLabel}`,
+    description: plainDescription,
+    inLanguage: locale,
+    ...(dateModified ? { dateModified } : {}),
+    ...(lastReviewed ? { lastReviewed } : {}),
+    reviewedBy: reviewedByNode,
+    isPartOf: { '@id': siteId },
+    publisher: { '@id': orgId },
+    primaryImageOfPage: {
+      '@type': 'ImageObject',
+      url: ogImageUrl,
+      width: 1200,
+      height: 630,
+    },
+    mainEntity: { '@id': `${canonicalUrl}#resource` },
+    ...(breadcrumbId ? { breadcrumb: { '@id': breadcrumbId } } : {}),
+  };
+
   const learningResourceNode: Record<string, unknown> = {
     '@type': 'LearningResource',
     '@id': `${canonicalUrl}#resource`,
@@ -573,6 +814,10 @@ export function buildModuleJsonLd(
     description: plainDescription,
     educationalLevel: chapter.className,
     learningResourceType: moduleSlug === 'quiz' ? 'MCQ Practice Assessment' : moduleLabel,
+    audience: {
+      '@type': 'EducationalAudience',
+      educationalRole: 'student',
+    },
     about: {
       '@type': 'Thing',
       name: `${chapter.className} ${chapter.subjectName}: ${plainTitle}`,
@@ -583,22 +828,25 @@ export function buildModuleJsonLd(
           assesses: `NCERT ${chapter.className} ${chapter.subjectName} Chapter ${chapter.number} concepts (${chapter.quizQuestions.length} multiple-choice questions)`,
         }
       : {}),
+    image: {
+      '@type': 'ImageObject',
+      url: ogImageUrl,
+      width: 1200,
+      height: 630,
+    },
     inLanguage: locale,
     isAccessibleForFree: true,
-    dateModified: chapter.updatedAt,
+    ...(dateModified ? { dateModified } : {}),
     author: authorNode,
-    reviewedBy: reviewedByNode,
+    editor: reviewedByNode,
     publisher: { '@id': orgId },
     isPartOf: { '@id': siteId },
-    mainEntityOfPage: {
-      '@type': 'WebPage',
-      '@id': canonicalUrl,
-    },
+    mainEntityOfPage: { '@id': `${canonicalUrl}#webpage` },
   };
 
   return {
     '@context': 'https://schema.org',
-    '@graph': [...nodes, learningResourceNode],
+    '@graph': [...nodes, webPageNode, learningResourceNode],
   };
 }
 

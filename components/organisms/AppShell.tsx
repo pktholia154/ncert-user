@@ -16,35 +16,52 @@ import {
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
+import { LanguageSwitcher } from '@/components/molecules/LanguageSwitcher';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
 import { PWAInstallSheet } from '@/components/molecules/PWAInstallSheet';
 import { PWAToastAndOffline } from '@/components/molecules/PWAToastAndOffline';
+import {
+  NIL_MEDIUM,
+  buildExploreUrl,
+  buildHomeUrl,
+  buildProfileUrl,
+  buildSavedUrl,
+  type MediumId,
+  type PageLanguageContext,
+} from '@/lib/i18n/languages';
 import type { AppNavContext } from '@/lib/data/firestore-reader';
-import type { MediumId } from '@/lib/types/curriculum';
 
 interface AppShellProps {
   medium?: MediumId;
   navContext?: AppNavContext;
+  pageContext?: PageLanguageContext;
   children: React.ReactNode;
 }
 
-export function AppShell({ medium = 'en', navContext, children }: AppShellProps) {
-  const pathname = usePathname() || '/en';
+export function AppShell({ medium = 'en', navContext, pageContext, children }: AppShellProps) {
+  const pathname = usePathname() || '/';
   const router = useRouter();
   const {
     theme,
     toggleTheme,
+    activeLang,
+    langHydrated,
     user,
     signingIn,
     signInWithGoogle,
     signOutUser,
     bookmarks,
   } = useStudyApp();
-  const isHi = medium === 'hi';
-  const homeHref = `/${medium}`;
-  const exploreHref = `/${medium}/explore`;
-  const savedHref = `/${medium}/saved`;
-  const profileHref = `/${medium}/profile`;
+
+  // On shared `medium: 'nil'` language-subject pages, adapt nav links locally post-mount to `activeLang`
+  const isNilContent = pageContext?.contentMedium === NIL_MEDIUM;
+  const effectiveLang: MediumId = isNilContent && langHydrated ? activeLang : medium;
+
+  const isHi = effectiveLang === 'hi';
+  const homeHref = buildHomeUrl(effectiveLang);
+  const exploreHref = buildExploreUrl(effectiveLang);
+  const savedHref = buildSavedUrl(effectiveLang);
+  const profileHref = buildProfileUrl(effectiveLang);
 
   const handleHomeClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (pathname === homeHref) {
@@ -72,7 +89,7 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
       isActive: (path: string) =>
         path === exploreHref ||
         path.startsWith(`${exploreHref}/`) ||
-        path.includes('/class-'),
+        /\/class-\d+/.test(path),
     },
     {
       key: 'saved',
@@ -93,23 +110,23 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
     },
   ] as const;
 
-  const footerLinks = navContext?.footerLinks ?? [{ href: '/en', label: 'English Medium' }];
+  const footerLinks = navContext?.footerLinks ?? [{ href: '/', label: 'English Medium' }];
   const savedCount = bookmarks.length;
 
   return (
     <div className="min-h-dvh flex flex-col bg-white text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
-      {/* Sticky Top Bar (Strict 3-Zone Contract, compact 48px mobile / 52px desktop) */}
+      {/* Sticky Top Bar (Compact single-row with seamless PWA status-bar safe-area fill) */}
       <header
         data-nosnippet="true"
-        className="sticky top-0 z-40 h-12 sm:h-13 border-b border-slate-200/90 bg-white/95 backdrop-blur-md dark:border-slate-800/90 dark:bg-[#0B1120]/95"
+        className="sticky top-0 z-40 safe-top-header border-b border-slate-200/90 bg-white dark:border-slate-800/90 dark:bg-[#0B1120]"
       >
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 sm:gap-8 px-3 sm:px-5">
+        <div className="mx-auto flex h-12 sm:h-13 max-w-6xl items-center justify-between gap-1.5 sm:gap-4 px-2.5 sm:px-5">
           {/* Zone 1: Single-element Brand Wordmark */}
           <Link
             href={homeHref}
             prefetch={false}
             onClick={handleHomeClick}
-            className="font-display text-[15px] sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
+            className="font-display text-[15px] sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
           >
             NCERT-ED
           </Link>
@@ -117,16 +134,18 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
           {/* Zone 2: Exactly 4 Primary Pages (Home, Explore, Saved, Profile) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium"
+            className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium"
           >
             {navItems.map((item) => {
               const active = item.isActive(pathname);
               const isHomeLink = item.key === 'home';
+              const isPrivateLink = item.key === 'saved' || item.key === 'profile';
               return (
                 <Link
                   key={item.key}
                   href={item.href}
-                  prefetch={isHomeLink ? false : undefined}
+                  prefetch={isHomeLink || isPrivateLink ? false : undefined}
+                  rel={isPrivateLink ? 'nofollow' : undefined}
                   onClick={isHomeLink ? handleHomeClick : undefined}
                   aria-current={active ? 'page' : undefined}
                   className={`inline-flex items-center gap-1.5 py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
@@ -146,15 +165,20 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
             })}
           </nav>
 
-          {/* Zone 3: Compact Smart PWA Install + Theme Toggle + Auth Action */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <PWAInstallButton medium={medium} />
+          {/* Zone 3: Compact Right Actions — Language (icon) · Theme (icon) · Install App (colored) · Sign in (light) */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <LanguageSwitcher
+              initialMedium={medium}
+              initialAvailableMediums={navContext?.availableMediums}
+              pageContext={pageContext}
+            />
 
             <button
               type="button"
               onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 after:absolute after:-inset-1 after:content-['']"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
@@ -163,15 +187,17 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
               )}
             </button>
 
+            <PWAInstallButton medium={effectiveLang} />
+
             {user ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <Link
                   href={profileHref}
                   aria-label="Open student profile dashboard"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100/90 px-1.5 sm:px-2 text-[11px] sm:text-xs font-medium text-slate-800 hover:bg-slate-200/80 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
                 >
                   <InitialsAvatar name={user.displayName || user.email || 'Student'} size="sm" />
-                  <span className="hidden sm:inline max-w-[110px] truncate">
+                  <span className="hidden sm:inline max-w-[96px] truncate">
                     {user.displayName?.split(' ')[0] || 'Student'}
                   </span>
                 </Link>
@@ -179,9 +205,10 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
                   type="button"
                   onClick={signOutUser}
                   aria-label="Sign out"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                  title="Sign out"
+                  className="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white after:absolute after:-inset-1 after:content-['']"
                 >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                 </button>
               </div>
             ) : (
@@ -189,10 +216,10 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
                 type="button"
                 onClick={signInWithGoogle}
                 disabled={signingIn}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
+                className="relative inline-flex h-8 sm:h-9 items-center justify-center gap-1 sm:gap-1.5 rounded-lg border border-slate-200/90 bg-slate-100 px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-200/80 active:scale-[0.97] disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0 after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
               >
-                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{signingIn ? 'Signing in...' : isHi ? 'साइन इन' : 'Sign in'}</span>
+                <LogIn className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                <span>{signingIn ? '...' : isHi ? 'साइन इन' : 'Sign in'}</span>
               </button>
             )}
           </div>
@@ -212,7 +239,7 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
         <div className="mx-auto max-w-6xl px-5 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
           <div>
             <p className="font-display font-semibold text-slate-900 dark:text-slate-100">
-              NCERT+ Studio
+              NCERT-ED
             </p>
             <p className="mt-0.5">
               Structured NCERT curriculum notes, textbook solutions, and MCQ drills for Classes 6–12.
@@ -231,9 +258,9 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
                 {item.label}
               </Link>
             ))}
-            <Link href="/sitemap.xml" className="hover:text-indigo-700 dark:hover:text-indigo-300">
+            <a href="/sitemap.xml" className="hover:text-indigo-700 dark:hover:text-indigo-300">
               XML Sitemap
-            </Link>
+            </a>
           </nav>
         </div>
       </footer>
@@ -249,11 +276,13 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
             const Icon = item.icon;
             const active = item.isActive(pathname);
             const isHomeLink = item.key === 'home';
+            const isPrivateLink = item.key === 'saved' || item.key === 'profile';
             return (
               <Link
                 key={item.key}
                 href={item.href}
-                prefetch={isHomeLink ? false : undefined}
+                prefetch={isHomeLink || isPrivateLink ? false : undefined}
+                rel={isPrivateLink ? 'nofollow' : undefined}
                 onClick={isHomeLink ? handleHomeClick : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-colors active:scale-[0.97] ${
@@ -292,8 +321,8 @@ export function AppShell({ medium = 'en', navContext, children }: AppShellProps)
       </nav>
 
       {/* Adaptive Apple / In-App Browser Visual Bottom Sheet & Feedback Toast */}
-      <PWAInstallSheet medium={medium} />
-      <PWAToastAndOffline medium={medium} />
+      <PWAInstallSheet medium={effectiveLang} />
+      <PWAToastAndOffline medium={effectiveLang} />
     </div>
   );
 }

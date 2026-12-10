@@ -51,7 +51,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'NCERT+',
+    title: 'NCERT-ED',
   },
   icons: {
     icon: [
@@ -91,9 +91,11 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ncert_plus_theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('ncert_plus_theme');var t=raw?raw.replace(/^"|"$/g,''):'';var isDark=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);var root=document.documentElement;root.classList.toggle('dark',isDark);root.style.colorScheme=isDark?'dark':'light';var c=isDark?'#0b1120':'#ffffff';function syncMeta(){var metas=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<metas.length;i++){metas[i].setAttribute('content',c);}}syncMeta();document.addEventListener('DOMContentLoaded',syncMeta,{once:true});}catch(e){}})();`;
 
 const PWA_PROMPT_CAPTURE_SCRIPT = `(function(){try{window.__pwaDeferredPrompt=null;window.__pwaAppInstalled=false;window.__pwaInstallerBound=false;window.addEventListener('beforeinstallprompt',function(e){if(window.__pwaInstallerBound)return;e.preventDefault();window.__pwaDeferredPrompt=e;});window.addEventListener('appinstalled',function(){window.__pwaDeferredPrompt=null;window.__pwaAppInstalled=true;});if('serviceWorker' in navigator&&navigator.serviceWorker.controller){navigator.serviceWorker.getRegistration('/').then(function(r){if(r)r.update();}).catch(function(){});}}catch(e){}})();`;
+
+const VERSION_RECOVERY_SCRIPT = `(function(){try{var K='ncert_plus_version_reload_ts';var P=/ChunkLoadError|Loading chunk|Loading CSS chunk|Failed to fetch dynamically imported module|Importing a module script failed|Cannot read properties of undefined \\(reading '(call|default)'\\)|Unexpected token '<'/i;function recover(){try{var prev=Number(sessionStorage.getItem(K)||0);if(prev&&Date.now()-prev<15000)return;sessionStorage.setItem(K,String(Date.now()));}catch(e){}var done=false;function go(){if(done)return;done=true;window.location.reload();}var jobs=[];if('caches' in window){jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));}if('serviceWorker' in navigator){jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.update().catch(function(){});}));}).catch(function(){}));}Promise.all(jobs).then(go,go);setTimeout(go,350);}window.addEventListener('error',function(e){var t=e&&e.target;if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK')){var u=t.src||t.href||'';if(u.indexOf('/_next/static/')!==-1){recover();return;}}var m=(e&&e.message)||'';if(P.test(m))recover();},true);window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;var m=(r&&r.message)?(String(r.name||'')+' '+String(r.message)):String(r||'');if(P.test(m))recover();});}catch(e){}})();`;
 
 const SPECULATION_RULES = JSON.stringify({
   prefetch: [
@@ -101,10 +103,12 @@ const SPECULATION_RULES = JSON.stringify({
       source: 'document',
       where: {
         and: [
-          { href_matches: '/en/*' },
-          { not: { href_matches: '/en' } },
-          { not: { href_matches: '/hi' } },
+          { href_matches: '/*' },
           { not: { href_matches: '/api/*' } },
+          { not: { href_matches: '/og*' } },
+          { not: { href_matches: '/progress' } },
+          { not: { href_matches: '/profile' } },
+          { not: { href_matches: '/saved' } },
           { not: { href_matches: '/*/progress' } },
           { not: { href_matches: '/*/profile' } },
           { not: { href_matches: '/*/saved' } },
@@ -120,10 +124,12 @@ const SPECULATION_RULES = JSON.stringify({
       source: 'document',
       where: {
         and: [
-          { href_matches: '/en/*/*' },
-          { not: { href_matches: '/en' } },
-          { not: { href_matches: '/hi' } },
+          { href_matches: '/*/*' },
           { not: { href_matches: '/api/*' } },
+          { not: { href_matches: '/og*' } },
+          { not: { href_matches: '/progress' } },
+          { not: { href_matches: '/profile' } },
+          { not: { href_matches: '/saved' } },
           { not: { href_matches: '/*/progress' } },
           { not: { href_matches: '/*/profile' } },
           { not: { href_matches: '/*/saved' } },
@@ -145,6 +151,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: VERSION_RECOVERY_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: PWA_PROMPT_CAPTURE_SCRIPT }} />
         <script
           type="speculationrules"

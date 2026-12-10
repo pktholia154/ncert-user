@@ -1,4 +1,28 @@
-import type {NextConfig} from 'next';
+import type { NextConfig } from 'next';
+
+const PUBLIC_HTML_CACHE_HEADERS = [
+  {
+    key: 'Cache-Control',
+    value: 'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
+  },
+  {
+    key: 'CDN-Cache-Control',
+    value: 'public, max-age=3600, stale-while-revalidate=86400',
+  },
+];
+
+const RSC_NO_STORE_HEADERS = [
+  { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
+  { key: 'CDN-Cache-Control', value: 'no-store' },
+];
+
+const PRIVATE_ROUTE_HEADERS = [
+  { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
+  { key: 'CDN-Cache-Control', value: 'no-store' },
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+];
+
+const NON_DEFAULT_MEDIUM_MATCHER = 'hi|ta|te|kn|ml|mr|gu|bn|pa|ur|or|as';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -8,21 +32,20 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  // Allow access to remote image placeholder.
   images: {
     remotePatterns: [
       {
         protocol: 'https',
         hostname: 'picsum.photos',
         port: '',
-        pathname: '/**', // This allows any path under the hostname
+        pathname: '/**',
       },
     ],
   },
   output: 'standalone',
   transpilePackages: ['motion'],
-  // Match revalidate (900s / 15m) so Next.js ISR never appends a 1-year stale-while-revalidate window.
-  expireTime: 900,
+  // Match 1-hour CDN s-maxage / ISR revalidation window
+  expireTime: 3600,
   experimental: {
     staleTimes: {
       dynamic: 0,
@@ -30,9 +53,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    const rscNoStoreHeaders = [
-      { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
-      { key: 'CDN-Cache-Control', value: 'no-store' },
+    const htmlMissingChecks = [
+      { type: 'header' as const, key: 'rsc' },
+      { type: 'header' as const, key: 'next-router-prefetch' },
+      { type: 'header' as const, key: 'next-router-segment-prefetch' },
+      { type: 'query' as const, key: '_rsc' },
     ];
 
     return [
@@ -49,71 +74,74 @@ const nextConfig: NextConfig = {
         source: '/manifest.webmanifest',
         headers: [
           { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
-          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
-          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
+          { key: 'Cache-Control', value: 'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400' },
+          { key: 'CDN-Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },
         ],
       },
+      // Private student routes (root & regional mediums)
       {
-        source: '/:medium(en|hi)/(progress|profile|saved)',
-        headers: [
-          { key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0' },
-          { key: 'CDN-Cache-Control', value: 'no-store' },
-          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
-        ],
+        source: '/(progress|profile|saved)',
+        headers: PRIVATE_ROUTE_HEADERS,
+      },
+      {
+        source: `/:medium(${NON_DEFAULT_MEDIUM_MATCHER})/(progress|profile|saved)`,
+        headers: PRIVATE_ROUTE_HEADERS,
       },
       // Split RSC / Client-Router wire payloads: NEVER cache at CDN edge
       {
-        source: '/:medium(en|hi)/:path*',
+        source: '/',
         has: [{ type: 'header', key: 'rsc', value: '1' }],
-        headers: rscNoStoreHeaders,
+        headers: RSC_NO_STORE_HEADERS,
       },
       {
-        source: '/:medium(en|hi)',
+        source: '/',
+        has: [{ type: 'query', key: '_rsc' }],
+        headers: RSC_NO_STORE_HEADERS,
+      },
+      {
+        source: '/:path*',
         has: [{ type: 'header', key: 'rsc', value: '1' }],
-        headers: rscNoStoreHeaders,
+        headers: RSC_NO_STORE_HEADERS,
       },
       {
-        source: '/:medium(en|hi)/:path*',
+        source: '/:path*',
         has: [{ type: 'query', key: '_rsc' }],
-        headers: rscNoStoreHeaders,
+        headers: RSC_NO_STORE_HEADERS,
+      },
+      // Canonical public HTML documents: 1-hour edge cache + 24-hour SWR
+      {
+        source: '/',
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
       },
       {
-        source: '/:medium(en|hi)',
-        has: [{ type: 'query', key: '_rsc' }],
-        headers: rscNoStoreHeaders,
-      },
-      // Canonical public HTML documents: 0s browser cache, exact 15-min (900s) CDN freshness
-      {
-        source: '/:medium(en|hi)',
-        missing: [
-          { type: 'header', key: 'rsc' },
-          { type: 'header', key: 'next-router-prefetch' },
-          { type: 'header', key: 'next-router-segment-prefetch' },
-          { type: 'query', key: '_rsc' },
-        ],
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
-          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
-        ],
+        source: '/explore',
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
       },
       {
-        source: '/:medium(en|hi)/:path((?!progress$|profile$|saved$).*)',
-        missing: [
-          { type: 'header', key: 'rsc' },
-          { type: 'header', key: 'next-router-prefetch' },
-          { type: 'header', key: 'next-router-segment-prefetch' },
-          { type: 'query', key: '_rsc' },
-        ],
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=0, s-maxage=900, must-revalidate' },
-          { key: 'CDN-Cache-Control', value: 'public, max-age=900, must-revalidate' },
-        ],
+        source: '/class-:grade/:path*',
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
+      },
+      {
+        source: '/class-:grade',
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
+      },
+      {
+        source: `/:medium(${NON_DEFAULT_MEDIUM_MATCHER})`,
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
+      },
+      {
+        source: `/:medium(${NON_DEFAULT_MEDIUM_MATCHER})/:path((?!progress$|profile$|saved$).*)`,
+        missing: htmlMissingChecks,
+        headers: PUBLIC_HTML_CACHE_HEADERS,
       },
     ];
   },
-  webpack: (config, {dev}) => {
-    // HMR is disabled in AI Studio via DISABLE_HMR env var.
-    // Do not modify—file watching is disabled to prevent flickering during agent edits.
+  webpack: (config, { dev }) => {
     if (dev && process.env.DISABLE_HMR === 'true') {
       config.watchOptions = {
         ignored: /.*/,

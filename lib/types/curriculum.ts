@@ -1,4 +1,6 @@
-export type MediumId = 'en' | 'hi';
+import type { ContentMedium, MediumId, PageLanguageContext } from '@/lib/i18n/languages';
+
+export type { ContentMedium, MediumId, PageLanguageContext };
 
 export type ModuleSlug =
   | 'overview'
@@ -360,6 +362,7 @@ export interface ModuleSeoMeta {
 export interface ChapterSummaryDTO {
   id: string;
   chapterKey: string;
+  conceptKey: string;
   number: number;
   chapterSlug: string;
   title: string;
@@ -368,7 +371,7 @@ export interface ChapterSummaryDTO {
   quizCount: number;
   availableTiers: QuizTierId[];
   availableModules?: string[];
-  medium: MediumId;
+  medium: ContentMedium;
   classSlug: string;
   className: string;
   subjectSlug: string;
@@ -402,6 +405,7 @@ export interface ChapterFullDTO extends ChapterSummaryDTO {
 export interface BookDTO {
   id: string;
   slug: string; // maps to [subjectSlug]
+  medium: ContentMedium;
   bookCode?: string;
   title: string;
   subjectName: string;
@@ -437,6 +441,8 @@ export interface TaxonomyDTO {
   nativeLabel: string;
   locale: string;
   source: 'firestore-default' | 'curated-catalog';
+  /** True when at least one non-'nil' taxonomy doc exists for this exact medium. */
+  hasOwnMediumContent?: boolean;
   updatedAt: string;
   stats: {
     classes: number;
@@ -474,7 +480,7 @@ export interface SitemapShardManifestItem {
 
 export interface StudyProgressRecord {
   chapterKey: string;
-  medium: MediumId;
+  medium: ContentMedium;
   classSlug: string;
   subjectSlug: string;
   chapterSlug: string;
@@ -531,9 +537,10 @@ export interface ChapterReadingStatus {
 
 export interface SearchHit {
   chapterKey: string;
+  conceptKey?: string;
   title: string;
   shortDescription: string;
-  medium: MediumId;
+  medium: ContentMedium;
   classSlug: string;
   className: string;
   subjectSlug: string;
@@ -542,4 +549,29 @@ export interface SearchHit {
   chapterSlug: string;
   number: number;
   href: string;
+}
+
+export interface CatalogManifestItem {
+  chapterKey: string;
+  conceptKey: string;
+  medium: ContentMedium;
+  classSlug: string;
+  className: string;
+  subjectSlug: string;
+  subjectName: string;
+  bookTitle: string;
+  bookCode?: string;
+  chapterSlug: string;
+  number: number;
+  title: string;
+  availableModules?: string[];
+  url: string;
+}
+
+export interface CatalogManifestResponse {
+  version: string;
+  updatedAt: string;
+  availableMediums: MediumId[];
+  classesByMedium: Partial<Record<MediumId, string[]>>;
+  items: CatalogManifestItem[];
 }

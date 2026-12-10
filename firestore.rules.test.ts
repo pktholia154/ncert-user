@@ -14,10 +14,70 @@ const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
 test('firestore.rules enforces global default-deny catch-all and Eight Pillars primitives', () => {
   assert.match(rulesSource, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
   assert.match(rulesSource, /function isValidId\(id\)/);
+  assert.match(rulesSource, /function isValidMedium\(val\)/);
+  assert.match(rulesSource, /function isValidContentMedium\(val\)/);
   assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
   assert.match(rulesSource, /affectedKeys\(\)\.hasOnly\(/);
   assert.match(rulesSource, /userProfileExists\(userId\)/);
   assert.match(rulesSource, /match \/quiz_attempts\/\{attemptId\}[\s\S]*allow update: if false;/);
+});
+
+test('Multi-medium validation: UserProfile accepts regional mediums and rejects nil, while StudyProgress allows nil', () => {
+  assert.equal(
+    validateUserProfilePayload(
+      {
+        uid: 'u1',
+        displayName: 'Student',
+        preferredMedium: 'ta',
+        createdAt: 'server',
+        updatedAt: 'server',
+      },
+      'u1',
+      'u1',
+      true,
+    ).valid,
+    true,
+  );
+  assert.equal(
+    validateUserProfilePayload(
+      {
+        uid: 'u1',
+        displayName: 'Student',
+        preferredMedium: 'nil',
+        createdAt: 'server',
+        updatedAt: 'server',
+      },
+      'u1',
+      'u1',
+      true,
+    ).valid,
+    false,
+  );
+  assert.equal(
+    validateStudyProgressPayload(
+      {
+        userId: 'u1',
+        chapterKey: 'nil_class-6_hindi-malhar_ch1',
+        medium: 'nil',
+        classSlug: 'class-6',
+        subjectSlug: 'hindi-malhar',
+        chapterSlug: 'chapter-1-matrubhumi',
+        chapterTitle: 'Matrubhumi',
+        lastModule: 'notes',
+        percentComplete: 40,
+        completed: false,
+        createdAt: 'server',
+        updatedAt: 'server',
+      },
+      'u1',
+      'u1',
+      'nil_class-6_hindi-malhar_ch1',
+      true,
+      true,
+      true,
+    ).valid,
+    true,
+  );
 });
 
 test('Dirty Dozen #1: Identity spoofing on user profile is rejected', () => {

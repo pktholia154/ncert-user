@@ -3,7 +3,7 @@
 import React from 'react';
 import { Bookmark, BookmarkCheck, CheckCircle2 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
-import type { MediumId } from '@/lib/types/curriculum';
+import type { ContentMedium } from '@/lib/types/curriculum';
 
 interface ChapterActionControlsProps {
   chapterKey: string;
@@ -11,7 +11,7 @@ interface ChapterActionControlsProps {
   href: string;
   subjectName: string;
   className: string;
-  medium: MediumId;
+  medium: ContentMedium;
   compact?: boolean;
 }
 

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
+import { buildBookUrl } from '@/lib/i18n/languages';
 import type { BookDTO, MediumId } from '@/lib/types/curriculum';
 
 interface ClassBookFilterListProps {
@@ -86,7 +87,7 @@ export function ClassBookFilterList({
         {filteredBooks.map((book) => (
           <Link
             key={book.id}
-            href={`/${medium}/${classSlug}/${book.slug}`}
+            href={buildBookUrl(classSlug, book.slug, book.medium)}
             className="group flex items-center justify-between gap-2.5 sm:gap-4 p-2.5 sm:p-3.5 transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-800/50"
           >
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">

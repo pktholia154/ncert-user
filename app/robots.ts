@@ -14,8 +14,6 @@ export default function robots(): MetadataRoute.Robots {
 
   const allowPublicAndAssets = [
     '/',
-    '/en/',
-    '/hi/',
     '/og',
     '/_next/static/',
     '/_next/image',
@@ -28,10 +26,14 @@ export default function robots(): MetadataRoute.Robots {
     '/account',
     '/checkout',
     '/search',
+    '/progress',
+    '/profile',
+    '/saved',
     '/*/progress',
     '/*/profile',
     '/*/saved',
     '/*?tier=*',
+    '/*?quiz=*',
     '/*?sort=*',
     '/*?filter=*',
     '/*?q=*',
@@ -61,6 +63,7 @@ export default function robots(): MetadataRoute.Robots {
   const bulkAiTrainingScrapers = [
     'GPTBot',
     'ClaudeBot',
+    'anthropic-ai',
     'Applebot-Extended',
     'Meta-ExternalAgent',
     'CCBot',
