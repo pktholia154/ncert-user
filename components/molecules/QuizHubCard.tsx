@@ -47,11 +47,11 @@ export function QuizHubCard({
       : 0;
 
   return (
-    <article className="relative overflow-hidden rounded-xl border border-slate-200 bg-white px-3.5 py-3 sm:px-4 sm:py-3 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-slate-700">
+    <article className="relative overflow-hidden rounded-xl border border-slate-200/90 bg-white px-2.5 py-2.5 sm:px-4 sm:py-3.5 transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-slate-700">
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         {/* Compact Quick Metadata & Title */}
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 reader-meta text-slate-500 dark:text-slate-400 font-mono-num">
             <span className="font-sans font-semibold text-indigo-700 dark:text-indigo-300">
               Quiz {quiz.quizNumber}
             </span>
@@ -89,12 +89,12 @@ export function QuizHubCard({
             )}
           </div>
 
-          <h3 className="font-display text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-white leading-snug truncate">
+          <h3 className="font-display reader-q font-semibold text-slate-900 dark:text-white leading-snug">
             {quiz.title}
           </h3>
 
           {quiz.focusTopics.length > 0 && (
-            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+            <p className="reader-meta text-slate-500 dark:text-slate-400 truncate">
               {quiz.focusTopics.slice(0, 3).join(' · ')}
             </p>
           )}

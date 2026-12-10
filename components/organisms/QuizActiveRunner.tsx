@@ -241,11 +241,11 @@ export function QuizActiveRunner({
       <article
         key={q.id}
         id={`quiz-q-${q.id}`}
-        className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75"
+        className="scroll-mt-24 rounded-xl border border-slate-200/90 bg-white px-2.5 py-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75"
       >
         {/* Question Meta & Flag Control */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 reader-meta text-slate-500 dark:text-slate-400 font-mono-num">
             <span className="font-semibold text-indigo-700 dark:text-indigo-300">
               Question {qIdx + 1} of {totalQuestions}
             </span>
@@ -276,18 +276,18 @@ export function QuizActiveRunner({
 
         {/* Optional Stimulus Blocks (diagrams, tables, charts, scenarios) */}
         {q.stimulusBlocks && q.stimulusBlocks.length > 0 && (
-          <div className="mt-3.5">
+          <div className="mt-3">
             <ContentBlockRenderer blocks={q.stimulusBlocks} nested />
           </div>
         )}
 
         {/* Question Prompt */}
-        <div className="mt-3.5 font-display text-base sm:text-[17px] font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+        <div className="mt-3 font-display reader-q font-semibold text-slate-900 dark:text-slate-100">
           <RichAcademicText text={q.prompt} asBlock />
         </div>
 
         {q.latex && (
-          <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-2 sm:px-3.5 sm:py-2.5 dark:border-slate-800 dark:bg-slate-950/60 overflow-x-auto">
             <MathFormula latex={q.latex} displayMode />
           </div>
         )}
@@ -327,11 +327,11 @@ export function QuizActiveRunner({
                 aria-checked={isSelected}
                 disabled={hasAnswered}
                 onClick={() => handleSelectOption(q.id, optIdx)}
-                className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-colors ${optionClasses} ${
+                className={`flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2.5 sm:px-3.5 text-left reader-body transition-colors ${optionClasses} ${
                   hasAnswered ? 'cursor-default' : 'cursor-pointer'
                 }`}
               >
-                <span className="flex items-start gap-3 min-w-0">
+                <span className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                   <span
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-mono-num text-xs font-semibold ${
                       showAsCorrect
@@ -373,13 +373,13 @@ export function QuizActiveRunner({
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             role="status"
             aria-live="polite"
-            className={`mt-4 rounded-xl border p-3.5 sm:p-4 text-xs sm:text-sm space-y-1.5 ${
+            className={`mt-3.5 rounded-xl border px-3 py-2.5 sm:p-4 reader-sub space-y-1.5 ${
               isCorrect
                 ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900/60 dark:bg-emerald-950/25'
                 : 'border-rose-200 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/25'
             }`}
           >
-            <div className="flex flex-wrap items-center gap-2 font-display text-sm font-semibold">
+            <div className="flex flex-wrap items-center gap-2 font-display reader-q font-semibold">
               {isCorrect ? (
                 <>
                   <CheckCircle2
@@ -402,7 +402,7 @@ export function QuizActiveRunner({
                 </>
               )}
             </div>
-            <div className="text-slate-700 dark:text-slate-200 leading-relaxed">
+            <div className="text-slate-700 dark:text-slate-200">
               <RichAcademicText text={q.explanation} asBlock />
             </div>
           </motion.div>
@@ -453,7 +453,7 @@ export function QuizActiveRunner({
   return (
     <section aria-label={`Active Quiz: ${quiz.title}`} className="space-y-4">
       {/* Top Quiz Header & Live Telemetry Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/75 space-y-3">
+      <div className="rounded-xl border border-slate-200/90 bg-white px-2.5 py-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/75 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -542,10 +542,10 @@ export function QuizActiveRunner({
           </div>
         </div>
 
-        {/* Question Palette Navigator */}
+        {/* Question Palette Navigator (single-row horizontal scroll on mobile so active question stays above fold) */}
         <nav
           aria-label="Question navigator"
-          className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800"
+          className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pt-2 pb-0.5 no-scrollbar border-t border-slate-100 dark:border-slate-800"
         >
           {quiz.questions.map((q, idx) => {
             const chosen = answers[q.id];
@@ -574,7 +574,7 @@ export function QuizActiveRunner({
                   isCorrect ? ', correct' : isWrong ? ', incorrect' : ', unanswered'
                 }${isFlagged ? ', flagged' : ''}`}
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`relative flex h-8 w-8 items-center justify-center rounded-lg border font-mono-num text-xs font-semibold transition-colors ${cellClasses} ${
+                className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border font-mono-num text-xs font-semibold transition-colors ${cellClasses} ${
                   isCurrent
                     ? 'ring-2 ring-indigo-600 ring-offset-1 dark:ring-indigo-400 dark:ring-offset-slate-900'
                     : ''

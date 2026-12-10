@@ -10,7 +10,8 @@ interface MathFormulaProps {
 
 /**
  * Deterministic server & client KaTeX + mhchem renderer.
- * Emits accessible MathML + HTML synchronously on SSR byte 1 with horizontal scroll protection.
+ * Uses compact `html` output with an accessible `role="math"` label so math-heavy
+ * NCERT chapters render crisply on byte 1 while staying far below Googlebot's 2 MB HTML cutoff.
  */
 export function MathFormula({
   latex,
@@ -18,13 +19,17 @@ export function MathFormula({
   inlineContainer = false,
   className = '',
 }: MathFormulaProps) {
-  const html = renderKatexToHtml(latex, displayMode);
+  const html = renderKatexToHtml(latex, displayMode, { output: 'html' });
   if (!html) return null;
+
+  const ariaLabel = latex.trim().replace(/\s+/g, ' ').slice(0, 180);
 
   if (displayMode) {
     if (inlineContainer) {
       return (
         <span
+          role="math"
+          aria-label={ariaLabel}
           className={`my-2 block max-w-full overflow-x-auto overflow-y-hidden py-1 text-slate-900 dark:text-slate-100 ${className}`}
           dangerouslySetInnerHTML={{ __html: html }}
         />
@@ -32,6 +37,8 @@ export function MathFormula({
     }
     return (
       <div
+        role="math"
+        aria-label={ariaLabel}
         className={`max-w-full overflow-x-auto overflow-y-hidden py-1 text-slate-900 dark:text-slate-100 ${className}`}
         dangerouslySetInnerHTML={{ __html: html }}
       />
@@ -40,6 +47,8 @@ export function MathFormula({
 
   return (
     <span
+      role="math"
+      aria-label={ariaLabel}
       className={`text-slate-900 dark:text-slate-100 ${className}`}
       dangerouslySetInnerHTML={{ __html: html }}
     />

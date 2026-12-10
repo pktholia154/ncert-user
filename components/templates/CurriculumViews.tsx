@@ -21,6 +21,7 @@ import {
 } from '@/components/organisms/QuizSeoQuestionBank';
 import { SavedChaptersManager } from '@/components/organisms/SavedChaptersManager';
 import { StudentProfileDashboard } from '@/components/organisms/StudentProfileDashboard';
+import { ClientIslandBoundary } from '@/components/atoms/ClientIslandBoundary';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
 import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
@@ -199,7 +200,9 @@ export async function renderHomeView(medium: MediumId) {
           className="mx-auto max-w-6xl px-3 sm:px-5 pt-3.5 sm:pt-6 pb-6 sm:pb-10"
         >
         <section aria-label="Search NCERT curriculum">
-          <HomeSearchToolbar medium={medium} searchIndex={searchIndex} />
+          <ClientIslandBoundary>
+            <HomeSearchToolbar medium={medium} searchIndex={searchIndex} />
+          </ClientIslandBoundary>
         </section>
 
         <section
@@ -250,7 +253,9 @@ export async function renderHomeView(medium: MediumId) {
 
           <div className="lg:col-span-7 flex flex-col">
             <div className="flex-1 grid">
-              <ContinueReadingCard medium={medium} featuredChapter={featuredChapter} />
+              <ClientIslandBoundary>
+                <ContinueReadingCard medium={medium} featuredChapter={featuredChapter} />
+              </ClientIslandBoundary>
             </div>
           </div>
         </section>
@@ -1071,6 +1076,13 @@ export async function renderModuleView(
       ? extractQuizTocItems(chapter.title, chapter.quizSets, chapter.quizQuestions)
       : extractTocItems(activeBlocks);
 
+  const publishedModules = resolvePublishedModules(chapter.availableModules);
+  const currentModuleIdx = publishedModules.indexOf(moduleSlug);
+  const nextStudyModule =
+    currentModuleIdx >= 0 && currentModuleIdx < publishedModules.length - 1
+      ? publishedModules[currentModuleIdx + 1]
+      : null;
+
   const pageContext: PageLanguageContext = {
     kind: 'chapter',
     routeMedium: medium,
@@ -1086,23 +1098,25 @@ export async function renderModuleView(
     <>
       <JsonLdScript id="module-jsonld" data={jsonLd} />
       <AppShell medium={medium} navContext={navContext} pageContext={pageContext}>
-        <ModuleStickyTabs
-          medium={chapter.medium}
-          classSlug={classItem.slug}
-          className={classItem.name}
-          subjectSlug={book.slug}
-          subjectName={book.subjectName}
-          chapterSlug={chapter.chapterSlug}
-          chapterKey={chapter.chapterKey}
-          chapterTitle={chapter.title}
-          activeModule={moduleSlug}
-          availableModules={chapter.availableModules}
-        />
+        <ClientIslandBoundary>
+          <ModuleStickyTabs
+            medium={chapter.medium}
+            classSlug={classItem.slug}
+            className={classItem.name}
+            subjectSlug={book.slug}
+            subjectName={book.subjectName}
+            chapterSlug={chapter.chapterSlug}
+            chapterKey={chapter.chapterKey}
+            chapterTitle={chapter.title}
+            activeModule={moduleSlug}
+            availableModules={chapter.availableModules}
+          />
+        </ClientIslandBoundary>
 
         <div
           lang={taxonomy.locale}
           dir={getLanguageMeta(medium).dir}
-          className="mx-auto max-w-6xl px-3 sm:px-5 pt-3 sm:pt-5 pb-6 sm:pb-10"
+          className="mx-auto max-w-6xl px-2 sm:px-5 pt-2 sm:pt-5 pb-6 sm:pb-10"
         >
         <Breadcrumbs
           items={breadcrumbs}
@@ -1110,8 +1124,8 @@ export async function renderModuleView(
           classSlug={classItem.slug}
         />
 
-        <header className="pb-3 sm:pb-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+        <header className="pb-2.5 sm:pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 reader-meta text-slate-500 dark:text-slate-400 font-mono-num">
             <span className="font-sans font-semibold text-indigo-700 dark:text-indigo-300">
               {classItem.name} · {book.subjectName}
             </span>
@@ -1124,7 +1138,7 @@ export async function renderModuleView(
             </span>
           </div>
 
-          <h1 className="mt-1 text-[20px] sm:text-[26px] leading-[1.22] tracking-[-0.025em] font-bold text-slate-900 dark:text-white">
+          <h1 className="mt-1 reader-h1 font-bold text-slate-900 dark:text-white">
             {h1Text}
           </h1>
           {chapter.shortDescription && (
@@ -1149,37 +1163,82 @@ export async function renderModuleView(
           )}
         </header>
 
-        <div className="mt-4 sm:mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-7 items-start">
-          <article className="lg:col-span-8 min-w-0 space-y-5 sm:space-y-6">
+        {tocItems.length > 1 && (
+          <div className="mt-2.5 lg:hidden">
+            <ClientIslandBoundary>
+              <CollapsibleToc items={tocItems} defaultOpen={false} compact />
+            </ClientIslandBoundary>
+          </div>
+        )}
+
+        <div className="mt-3.5 sm:mt-6 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-7 items-start">
+          <article className="lg:col-span-8 min-w-0 space-y-4 sm:space-y-6">
             {moduleSlug === 'quiz' ? (
-              <QuizRunner
-                chapterKey={chapter.chapterKey}
-                chapterTitle={chapter.title}
-                quizSets={chapter.quizSets}
-                questions={chapter.quizQuestions}
-                notesHref={buildChapterUrl(
-                  classItem.slug,
-                  book.slug,
-                  chapter.chapterSlug,
-                  pickChapterTargetModule('notes', chapter.availableModules),
-                  chapter.medium,
-                )}
-                solutionsHref={buildChapterUrl(
-                  classItem.slug,
-                  book.slug,
-                  chapter.chapterSlug,
-                  pickChapterTargetModule('solutions', chapter.availableModules),
-                  chapter.medium,
-                )}
+              <ClientIslandBoundary
+                fallback={
+                  <QuizSeoQuestionBank
+                    chapterTitle={chapter.title}
+                    quizSets={chapter.quizSets}
+                    questions={chapter.quizQuestions}
+                  />
+                }
               >
-                <QuizSeoQuestionBank
+                <QuizRunner
+                  chapterKey={chapter.chapterKey}
                   chapterTitle={chapter.title}
                   quizSets={chapter.quizSets}
                   questions={chapter.quizQuestions}
-                />
-              </QuizRunner>
+                  notesHref={buildChapterUrl(
+                    classItem.slug,
+                    book.slug,
+                    chapter.chapterSlug,
+                    pickChapterTargetModule('notes', chapter.availableModules),
+                    chapter.medium,
+                  )}
+                  solutionsHref={buildChapterUrl(
+                    classItem.slug,
+                    book.slug,
+                    chapter.chapterSlug,
+                    pickChapterTargetModule('solutions', chapter.availableModules),
+                    chapter.medium,
+                  )}
+                >
+                  <QuizSeoQuestionBank
+                    chapterTitle={chapter.title}
+                    quizSets={chapter.quizSets}
+                    questions={chapter.quizQuestions}
+                  />
+                </QuizRunner>
+              </ClientIslandBoundary>
             ) : (
               <ContentBlockRenderer blocks={activeBlocks} />
+            )}
+
+            {nextStudyModule && (
+              <div className="pt-1">
+                <Link
+                  href={buildChapterUrl(
+                    classItem.slug,
+                    book.slug,
+                    chapter.chapterSlug,
+                    nextStudyModule,
+                    chapter.medium,
+                  )}
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/45 px-3 py-3 sm:px-4 sm:py-3.5 transition-colors hover:border-indigo-300 hover:bg-indigo-50/80 dark:border-indigo-900/70 dark:bg-indigo-950/30 dark:hover:border-indigo-700"
+                >
+                  <div className="min-w-0">
+                    <p className="reader-meta font-medium text-indigo-700 dark:text-indigo-300">
+                      {isHi ? `अध्याय ${chapter.number} का अगला चरण` : `Continue Chapter ${chapter.number}`}
+                    </p>
+                    <p className="mt-0.5 font-display reader-q font-semibold text-slate-900 dark:text-white truncate">
+                      {formatModuleLabel(nextStudyModule)}
+                    </p>
+                  </div>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition-transform group-hover:translate-x-0.5 dark:bg-indigo-500 dark:text-slate-950">
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </Link>
+              </div>
             )}
 
             <div>
@@ -1199,14 +1258,14 @@ export async function renderModuleView(
                     pickChapterTargetModule(moduleSlug, prevChapter.availableModules),
                     prevChapter.medium,
                   )}
-                  className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                  className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 sm:p-3 transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
                 >
                   <ArrowLeft
                     className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       Previous Chapter
                     </p>
                     <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -1227,10 +1286,10 @@ export async function renderModuleView(
                     pickChapterTargetModule(moduleSlug, nextChapter.availableModules),
                     nextChapter.medium,
                   )}
-                  className="group flex items-center justify-end gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                  className="group flex items-center justify-end gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 sm:p-3 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
                 >
                   <div className="min-w-0">
-                    <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       Next Chapter
                     </p>
                     <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -1245,10 +1304,10 @@ export async function renderModuleView(
               ) : (
                 <Link
                   href={canonicalBookPath}
-                  className="group flex items-center justify-end gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
+                  className="group flex items-center justify-end gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 sm:p-3 text-right transition-colors hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-700"
                 >
                   <div className="min-w-0">
-                    <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       Back to Syllabus
                     </p>
                     <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -1265,11 +1324,15 @@ export async function renderModuleView(
           </article>
 
           <aside className="lg:col-span-4 lg:sticky lg:top-26 space-y-3.5 sm:space-y-4">
-            <CollapsibleToc items={tocItems} />
+            <div className="hidden lg:block">
+              <ClientIslandBoundary>
+                <CollapsibleToc items={tocItems} />
+              </ClientIslandBoundary>
+            </div>
 
             <div
               data-nosnippet="true"
-              className="rounded-xl border border-slate-200 bg-white p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
             >
               <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {book.title} Chapters

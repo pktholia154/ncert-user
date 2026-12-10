@@ -3,11 +3,11 @@ import type { NextConfig } from 'next';
 const PUBLIC_HTML_CACHE_HEADERS = [
   {
     key: 'Cache-Control',
-    value: 'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
+    value: 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600, stale-if-error=86400, must-revalidate',
   },
   {
     key: 'CDN-Cache-Control',
-    value: 'public, max-age=3600, stale-while-revalidate=86400',
+    value: 'public, max-age=300, stale-while-revalidate=3600, stale-if-error=86400',
   },
 ];
 

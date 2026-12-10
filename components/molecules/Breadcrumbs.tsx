@@ -63,8 +63,8 @@ export function Breadcrumbs({
   }, [activeLang, catalog, classSlug, dynamicLangHub, items, langHydrated]);
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-2.5 sm:mb-3.5">
-      <ol className="flex flex-wrap items-center gap-1 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400">
+    <nav aria-label="Breadcrumb" className="mb-1.5 sm:mb-3">
+      <ol className="flex flex-wrap items-center gap-1 text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-400">
         {resolvedItems.map((item, idx) => {
           const isLast = idx === resolvedItems.length - 1;
           return (

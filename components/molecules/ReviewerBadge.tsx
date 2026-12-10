@@ -25,7 +25,7 @@ export function ReviewerBadge({ reviewer, moduleLabel }: ReviewerBadgeProps) {
     <aside
       aria-label="Academic Content Verification"
       data-nosnippet="true"
-      className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
+      className="rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-2.5 sm:p-3.5 dark:border-slate-800 dark:bg-slate-900/60"
     >
       <div className="flex items-start gap-2.5">
         <InitialsAvatar name={reviewer.name} size="sm" />

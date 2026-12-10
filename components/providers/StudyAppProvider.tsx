@@ -1,7 +1,6 @@
 'use client';
 
 import React, {
-  Component,
   createContext,
   useCallback,
   useContext,
@@ -10,7 +9,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { sanitizeFirestoreId } from '@/lib/firebase/validation';
 import {
@@ -20,11 +18,6 @@ import {
   isContentMedium,
   normalizePreferredLang,
 } from '@/lib/i18n/languages';
-import {
-  forceCleanWorkspaceReload,
-  isVersionOrChunkError,
-  triggerSeamlessVersionReload,
-} from '@/lib/pwa/version-recovery';
 import { toLocalDateKey } from '@/lib/study/analytics';
 import type {
   BookmarkPriority,
@@ -42,6 +35,7 @@ import type {
 
 const STORAGE_KEYS = {
   theme: 'ncert_plus_theme',
+  fontOffset: 'ncert_plus_font_offset',
   progress: 'ncert_plus_progress_v1',
   bookmarks: 'ncert_plus_bookmarks_v1',
   attempts: 'ncert_plus_attempts_v1',
@@ -53,7 +47,29 @@ const STORAGE_KEYS = {
   catalogCache: 'ncert_catalog_manifest_v1',
 };
 
-const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+const MIN_FONT_OFFSET = -2;
+const MAX_FONT_OFFSET = 5;
+
+function clampFontOffset(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(MIN_FONT_OFFSET, Math.min(MAX_FONT_OFFSET, Math.round(value)));
+}
+
+function syncDocumentFontOffset(offset: number): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.style.setProperty('--reader-font-offset', `${clampFontOffset(offset)}px`);
+}
+
+const CATALOG_CACHE_TTL_MS = 60 * 1000;
+
+function isAutomatedCrawler(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (navigator.webdriver === true) return true;
+  const ua = navigator.userAgent || '';
+  return /Googlebot|Google-InspectionTool|Storebot-Google|AdsBot-Google|Mediapartners-Google|Bingbot|Applebot|DuckDuckBot|YandexBot|Slurp|Baiduspider|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot|HeadlessChrome|Lighthouse/i.test(
+    ua,
+  );
+}
 
 interface CachedCatalogEnvelope {
   fetchedAt: number;
@@ -94,6 +110,12 @@ type FirebaseRuntimeModules = {
 interface StudyContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
+  fontOffset: number;
+  minFontOffset: number;
+  maxFontOffset: number;
+  increaseFont: () => void;
+  decreaseFont: () => void;
+  resetFont: () => void;
   activeLang: MediumId;
   langHydrated: boolean;
   setActiveLang: (lang: MediumId) => void;
@@ -333,88 +355,9 @@ function safeRemoveLocal(key: string): void {
   }
 }
 
-class FirestoreErrorBoundary extends Component<
-  { children: React.ReactNode },
-  { hasError: boolean; recovering: boolean; message: string }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, recovering: false, message: '' };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return {
-      hasError: true,
-      recovering: isVersionOrChunkError(error),
-      message: error?.message || '',
-    };
-  }
-
-  componentDidCatch(error: Error) {
-    console.error('Workspace boundary caught error:', error);
-    if (isVersionOrChunkError(error)) {
-      void triggerSeamlessVersionReload().then((reloaded) => {
-        if (!reloaded) {
-          this.setState({ recovering: false });
-        }
-      });
-    }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      if (this.state.recovering) {
-        return (
-          <div className="mx-auto my-16 max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
-            <RefreshCw
-              className="mx-auto h-6 w-6 animate-spin text-indigo-600 dark:text-indigo-400"
-              aria-hidden="true"
-            />
-            <h2 className="mt-3 font-display text-base font-semibold">
-              Updating to Latest Version
-            </h2>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              Refreshing your study workspace automatically. Your saved progress stays preserved.
-            </p>
-          </div>
-        );
-      }
-
-      return (
-        <div className="mx-auto my-12 max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
-          <h2 className="font-display text-base sm:text-lg font-semibold">
-            Workspace Refresh Needed
-          </h2>
-          <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-            An app update or temporary loading issue interrupted this screen. Your offline study
-            progress and bookmarks remain safely preserved.
-          </p>
-          <div className="mt-4 flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => void forceCleanWorkspaceReload()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              <span>Refresh &amp; Continue</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, recovering: false, message: '' })}
-              className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
 export function StudyAppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [fontOffset, setFontOffset] = useState<number>(0);
   const [activeLang, setActiveLangState] = useState<MediumId>(DEFAULT_LANG);
   const [langHydrated, setLangHydrated] = useState(false);
   const [catalog, setCatalog] = useState<CatalogManifestResponse | null>(null);
@@ -748,9 +691,14 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       typeof cachedCatalog?.fetchedAt === 'number' &&
       Date.now() - cachedCatalog.fetchedAt < CATALOG_CACHE_TTL_MS;
 
+    const savedFontRaw = safeReadLocal<number | string>(STORAGE_KEYS.fontOffset, 0);
+    const initialFontOffset = clampFontOffset(Number(savedFontRaw));
+    syncDocumentFontOffset(initialFontOffset);
+
     queueMicrotask(() => {
       if (!active) return;
       setTheme(initial);
+      setFontOffset(initialFontOffset);
       setActiveLangState(storedLang);
       setLangHydrated(true);
       if (cachedCatalog?.data && Array.isArray(cachedCatalog.data.items)) {
@@ -774,9 +722,10 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Load single CDN-cached lightweight catalog manifest (0 Firestore reads per visitor)
-    if (!hasFreshCatalog) {
-      void fetch('/api/catalog', { cache: 'default' })
+    // Load single CDN-cached lightweight catalog manifest (0 Firestore reads per visitor; skipped for crawlers)
+    const isCrawler = isAutomatedCrawler();
+    if (!isCrawler && !hasFreshCatalog) {
+      void fetch('/api/catalog', { cache: 'no-cache' })
         .then((res) => (res.ok ? (res.json() as Promise<CatalogManifestResponse>) : null))
         .then((data) => {
           if (!active || !data || !Array.isArray(data.items)) return;
@@ -791,35 +740,37 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         });
     }
 
-    // Strip marketing & PWA launch tracking params without reload (Pillar 3)
-    try {
-      const url = new URL(window.location.href);
-      const marketingParams = [
-        'utm_source',
-        'utm_medium',
-        'utm_campaign',
-        'utm_term',
-        'utm_content',
-        'gclid',
-        'fbclid',
-        'source',
-      ];
-      let modified = false;
-      for (const param of marketingParams) {
-        if (url.searchParams.has(param)) {
-          url.searchParams.delete(param);
-          modified = true;
+    // Strip marketing & PWA launch tracking params without reload (Pillar 3, skipped for crawlers)
+    if (!isCrawler) {
+      try {
+        const url = new URL(window.location.href);
+        const marketingParams = [
+          'utm_source',
+          'utm_medium',
+          'utm_campaign',
+          'utm_term',
+          'utm_content',
+          'gclid',
+          'fbclid',
+          'source',
+        ];
+        let modified = false;
+        for (const param of marketingParams) {
+          if (url.searchParams.has(param)) {
+            url.searchParams.delete(param);
+            modified = true;
+          }
         }
+        if (modified) {
+          window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+        }
+      } catch {
+        // Ignore URL parsing errors
       }
-      if (modified) {
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-      }
-    } catch {
-      // Ignore URL parsing errors
     }
 
     // Only hydrate Firebase SDK if this browser already has an authenticated user session
-    if (hasPriorAuthSession) {
+    if (!isCrawler && hasPriorAuthSession) {
       void ensureFirebaseActivated();
     }
 
@@ -870,6 +821,30 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       safeWriteLocal(STORAGE_KEYS.theme, next);
       return next;
     });
+  }, []);
+
+  const increaseFont = useCallback(() => {
+    setFontOffset((prev) => {
+      const next = clampFontOffset(prev + 1);
+      syncDocumentFontOffset(next);
+      safeWriteLocal(STORAGE_KEYS.fontOffset, next);
+      return next;
+    });
+  }, []);
+
+  const decreaseFont = useCallback(() => {
+    setFontOffset((prev) => {
+      const next = clampFontOffset(prev - 1);
+      syncDocumentFontOffset(next);
+      safeWriteLocal(STORAGE_KEYS.fontOffset, next);
+      return next;
+    });
+  }, []);
+
+  const resetFont = useCallback(() => {
+    setFontOffset(0);
+    syncDocumentFontOffset(0);
+    safeWriteLocal(STORAGE_KEYS.fontOffset, 0);
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
@@ -1283,6 +1258,12 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       theme,
       toggleTheme,
+      fontOffset,
+      minFontOffset: MIN_FONT_OFFSET,
+      maxFontOffset: MAX_FONT_OFFSET,
+      increaseFont,
+      decreaseFont,
+      resetFont,
       activeLang,
       langHydrated,
       setActiveLang,
@@ -1315,6 +1296,10 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     [
       theme,
       toggleTheme,
+      fontOffset,
+      increaseFont,
+      decreaseFont,
+      resetFont,
       activeLang,
       langHydrated,
       setActiveLang,
@@ -1346,11 +1331,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return (
-    <FirestoreErrorBoundary>
-      <StudyContext.Provider value={value}>{children}</StudyContext.Provider>
-    </FirestoreErrorBoundary>
-  );
+  return <StudyContext.Provider value={value}>{children}</StudyContext.Provider>;
 }
 
 export function useStudyApp(): StudyContextValue {

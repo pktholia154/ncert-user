@@ -79,11 +79,11 @@ export function PlotBlockSvg({
   return (
     <figure
       id={id}
-      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
+      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white px-2.5 py-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         {title && (
-          <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+          <p className="font-display reader-h4 font-semibold text-slate-900 dark:text-white">
             <RichAcademicText text={title} />
           </p>
         )}
@@ -247,7 +247,7 @@ export function PlotBlockSvg({
       </div>
 
       {caption && (
-        <figcaption className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        <figcaption className="mt-2.5 reader-meta text-slate-600 dark:text-slate-400">
           <RichAcademicText text={caption} />
         </figcaption>
       )}

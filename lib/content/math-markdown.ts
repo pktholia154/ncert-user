@@ -17,11 +17,20 @@ export const KATEX_STEM_MACROS: Record<string, string> = {
   '\\vect': '\\vec{#1}',
 };
 
+export interface KatexRenderOptions {
+  output?: 'htmlAndMathml' | 'html';
+}
+
 /**
- * Renders a LaTeX or mhchem (`\ce{...}`) expression to accessible HTML + MathML.
- * Configured with non-throwing error handling and `trust: false` for safe SSR output.
+ * Renders a LaTeX or mhchem (`\ce{...}`) expression to deterministic KaTeX HTML.
+ * Defaults to `htmlAndMathml` for callers requiring MathML, and supports `html` mode
+ * to keep math-heavy SSR pages well under Googlebot's 2 MB HTML crawl budget.
  */
-export function renderKatexToHtml(latex: string, displayMode = false): string {
+export function renderKatexToHtml(
+  latex: string,
+  displayMode = false,
+  options?: KatexRenderOptions,
+): string {
   const cleaned = latex.trim();
   if (!cleaned) return '';
   try {
@@ -30,7 +39,7 @@ export function renderKatexToHtml(latex: string, displayMode = false): string {
       throwOnError: false,
       strict: 'ignore',
       trust: false,
-      output: 'htmlAndMathml',
+      output: options?.output ?? 'htmlAndMathml',
       macros: KATEX_STEM_MACROS,
       maxExpand: 1000,
     });

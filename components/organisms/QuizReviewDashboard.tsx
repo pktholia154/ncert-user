@@ -106,12 +106,12 @@ function BreakdownBarList({
   rows: BreakdownMetric[];
 }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75 space-y-3.5">
+    <section className="rounded-xl border border-slate-200/90 bg-white px-2.5 py-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75 space-y-3">
       <div>
-        <h3 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+        <h3 className="font-display reader-h4 font-semibold text-slate-900 dark:text-white">
           {title}
         </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+        <p className="reader-meta text-slate-500 dark:text-slate-400">{subtitle}</p>
       </div>
 
       <ul className="space-y-3">
@@ -246,7 +246,7 @@ export function QuizReviewDashboard({
   return (
     <section aria-label={`Quiz Review & Analysis: ${quiz.title}`} className="space-y-5">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/75">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-3 sm:p-4 dark:border-slate-800 dark:bg-slate-900/75">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -311,7 +311,7 @@ export function QuizReviewDashboard({
       </div>
 
       {/* Hero Performance Summary Card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900/75">
+      <div className="rounded-xl border border-slate-200/90 bg-white px-2.5 py-3.5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/75">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <AccuracyRing percent={analysis.accuracyPercent} level={analysis.masteryBand.label} />
 
@@ -560,14 +560,14 @@ export function QuizReviewDashboard({
             No questions match the selected filter.
           </div>
         ) : (
-          <ol className="space-y-3.5">
+          <ol className="space-y-3">
             {filteredItems.map(({ q, idx, chosen, status, isFlagged }) => (
               <li
                 key={q.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75"
+                className="rounded-xl border border-slate-200/90 bg-white px-2.5 py-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900/75"
               >
                 {/* Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 reader-meta pb-2.5 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-mono-num font-semibold text-slate-900 dark:text-white">
                       Q{idx + 1}
@@ -598,30 +598,30 @@ export function QuizReviewDashboard({
                     )}
                   </div>
 
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-slate-500 dark:text-slate-400">
                     {q.conceptTag}
                     {q.bloomLevel ? ` · ${q.bloomLevel}` : ''}
                   </span>
                 </div>
 
                 {q.stimulusBlocks && q.stimulusBlocks.length > 0 && (
-                  <div className="mt-3">
+                  <div className="mt-2.5">
                     <ContentBlockRenderer blocks={q.stimulusBlocks} nested />
                   </div>
                 )}
 
-                <div className="mt-3 font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                <div className="mt-2.5 font-display reader-q font-semibold text-slate-900 dark:text-slate-100">
                   <RichAcademicText text={q.prompt} asBlock />
                 </div>
 
                 {q.latex && (
-                  <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="mt-2.5 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-950/60 overflow-x-auto">
                     <MathFormula latex={q.latex} displayMode />
                   </div>
                 )}
 
                 {/* Options */}
-                <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <ul className="mt-3 grid grid-cols-1 gap-1.5 sm:gap-2 sm:grid-cols-2">
                   {q.options.map((opt, optIdx) => {
                     const isCorrectOpt = optIdx === q.correctIndex;
                     const isUserPick = chosen === optIdx;
@@ -640,7 +640,7 @@ export function QuizReviewDashboard({
                     return (
                       <li
                         key={optIdx}
-                        className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-xs sm:text-sm ${optStyle}`}
+                        className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 reader-sub ${optStyle}`}
                       >
                         <span className="flex items-start gap-2 min-w-0">
                           <span className="font-mono-num font-semibold shrink-0">
@@ -669,7 +669,7 @@ export function QuizReviewDashboard({
                 </ul>
 
                 {/* Verified Explanation */}
-                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-xs sm:text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300 space-y-1">
+                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2.5 sm:p-3 reader-sub text-slate-700 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300 space-y-1">
                   <p className="font-semibold text-slate-900 dark:text-slate-100">
                     {status === 'correct'
                       ? 'Verified Explanation'

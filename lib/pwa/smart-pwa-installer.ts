@@ -76,9 +76,30 @@ interface ExtendedWindow extends Window {
 
 const INSTALLED_STORAGE_KEY = 'ncert_plus_pwa_installed_v1';
 const FUNNEL_STORAGE_KEY = 'ncert_plus_pwa_funnel_v1';
-const SW_RELOAD_GUARD_KEY = 'ncert_plus_sw_reloaded_v5';
 const SW_UPDATE_INTERVAL_MS = 15 * 60 * 1000;
 const CANONICAL_PWA_ORIGIN = 'https://ncert-ed.com';
+
+const CRAWLER_UA_RE =
+  /Googlebot|Google-InspectionTool|AdsBot-Google|APIs-Google|Mediapartners-Google|Bingbot|Applebot|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot|HeadlessChrome|Lighthouse|Chrome-Lighthouse|PTST/i;
+
+function isCrawlerUserAgent(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if ((navigator as Navigator & { webdriver?: boolean }).webdriver === true) {
+    return true;
+  }
+  return CRAWLER_UA_RE.test(navigator.userAgent || '');
+}
+
+function safeMatchMedia(query: string): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return null;
+  }
+  try {
+    return window.matchMedia(query);
+  } catch {
+    return null;
+  }
+}
 
 export const DEFAULT_PWA_ENV: PWAEnvironment = {
   isIOS: false,
@@ -139,11 +160,11 @@ export function detectPWAEnvironment(): PWAEnvironment {
   const isIOSSafari = isIOS && !isIOSChrome && !isIOSEdge && !isIOSFirefox;
 
   const isStandalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
-    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+    Boolean(safeMatchMedia('(display-mode: standalone)')?.matches) ||
+    Boolean(safeMatchMedia('(display-mode: fullscreen)')?.matches) ||
+    Boolean(safeMatchMedia('(display-mode: window-controls-overlay)')?.matches) ||
     nav.standalone === true ||
-    document.referrer.includes('android-app://');
+    (typeof document !== 'undefined' && document.referrer.includes('android-app://'));
 
   let appleSharePosition: AppleSharePosition = 'top-right';
   if (isMacSafari) {
@@ -308,24 +329,6 @@ export class SmartPWAInstaller {
 
     const hadController = Boolean(navigator.serviceWorker.controller);
     let lastUpdateCheck = Date.now();
-    let reloadTriggered = false;
-
-    const handleControllerChange = () => {
-      if (!hadController || reloadTriggered) return;
-      try {
-        if (window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') return;
-        window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1');
-      } catch {
-        // Continue with reload guard in memory
-      }
-      reloadTriggered = true;
-      window.location.reload();
-    };
-
-    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
-    this.cleanups.push(() =>
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange),
-    );
 
     const activateWaitingWorker = (worker: ServiceWorker | null) => {
       if (!worker) return;
@@ -398,6 +401,11 @@ export class SmartPWAInstaller {
   }
 
   private async init(): Promise<void> {
+    if (isCrawlerUserAgent()) {
+      this.emit({ status: 'HIDDEN', progress: 0 });
+      return;
+    }
+
     const env = detectPWAEnvironment();
     this.state = { ...this.state, env };
 
@@ -411,7 +419,7 @@ export class SmartPWAInstaller {
     }
 
     // 2. Listen for live standalone transition (user installs & switches display mode)
-    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
+    const standaloneQuery = safeMatchMedia('(display-mode: standalone)');
     const handleDisplayModeChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
         this.clearTimers();
@@ -422,7 +430,7 @@ export class SmartPWAInstaller {
         });
       }
     };
-    if (typeof standaloneQuery.addEventListener === 'function') {
+    if (standaloneQuery && typeof standaloneQuery.addEventListener === 'function') {
       standaloneQuery.addEventListener('change', handleDisplayModeChange);
       this.cleanups.push(() =>
         standaloneQuery.removeEventListener('change', handleDisplayModeChange),

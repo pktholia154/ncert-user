@@ -5,6 +5,7 @@
 :root {
   color-scheme: light;
   --header-height: 3rem;
+  --reader-font-offset: 0px;
   --surface-canvas: #ffffff;
   --surface-subtle: #f8fafc;
   --surface-elevated: #ffffff;
@@ -107,6 +108,86 @@
   letter-spacing: -0.02em;
 }
 
+/* Tokenized Reader Content Typography (+1px baseline, dynamically scaled by --reader-font-offset) */
+.reader-h1 {
+  font-size: calc(21px + var(--reader-font-offset, 0px));
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+}
+
+.reader-h2 {
+  font-size: calc(18.5px + var(--reader-font-offset, 0px));
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+}
+
+.reader-h3 {
+  font-size: calc(16.5px + var(--reader-font-offset, 0px));
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+}
+
+.reader-h4 {
+  font-size: calc(15.5px + var(--reader-font-offset, 0px));
+  line-height: 1.35;
+}
+
+.reader-q {
+  font-size: calc(15.5px + var(--reader-font-offset, 0px));
+  line-height: 1.48;
+}
+
+.reader-body {
+  font-size: calc(15px + var(--reader-font-offset, 0px));
+  line-height: 1.66;
+}
+
+.reader-sub {
+  font-size: calc(14px + var(--reader-font-offset, 0px));
+  line-height: 1.58;
+}
+
+.reader-meta {
+  font-size: calc(12px + var(--reader-font-offset, 0px) * 0.4);
+  line-height: 1.4;
+}
+
+@media (min-width: 640px) {
+  .reader-h1 {
+    font-size: calc(27px + var(--reader-font-offset, 0px));
+  }
+
+  .reader-h2 {
+    font-size: calc(22px + var(--reader-font-offset, 0px));
+  }
+
+  .reader-h3 {
+    font-size: calc(19px + var(--reader-font-offset, 0px));
+  }
+
+  .reader-h4 {
+    font-size: calc(17px + var(--reader-font-offset, 0px));
+  }
+
+  .reader-q {
+    font-size: calc(17px + var(--reader-font-offset, 0px));
+  }
+
+  .reader-body {
+    font-size: calc(17px + var(--reader-font-offset, 0px));
+    line-height: 1.7;
+  }
+
+  .reader-sub {
+    font-size: calc(15px + var(--reader-font-offset, 0px));
+    line-height: 1.62;
+  }
+
+  .reader-meta {
+    font-size: calc(12.5px + var(--reader-font-offset, 0px) * 0.4);
+  }
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -129,7 +210,7 @@
 }
 
 .katex {
-  font-size: 1.02em;
+  font-size: 1.04em;
 }
 
 .katex-display {

@@ -28,7 +28,22 @@ import {
   SAVED_METADATA,
 } from '@/components/templates/CurriculumViews';
 
+import { collectStaticSlugParams } from '@/lib/seo/prewarm';
+
 export const revalidate = 3600;
+export const dynamicParams = true;
+
+/**
+ * Pre-renders all published class, textbook, and chapter module pages at build time
+ * so search crawlers and users receive ready HTML immediately on the very first hit.
+ */
+export async function generateStaticParams(): Promise<Array<{ slug: string[] }>> {
+  try {
+    return await collectStaticSlugParams(500);
+  } catch {
+    return [];
+  }
+}
 
 interface ParsedRoute {
   medium: MediumId;

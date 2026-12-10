@@ -362,10 +362,10 @@ export function QuizRunner({
         {/* Compact Header & Inline Stats + Optional Tier Filter */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+            <h2 className="font-display reader-h2 font-semibold text-slate-900 dark:text-white">
               Interactive Practice Quizzes
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+            <p className="reader-meta text-slate-500 dark:text-slate-400 font-mono-num">
               {hubStats.totalQuizzes} {hubStats.totalQuizzes === 1 ? 'Quiz' : 'Quizzes'} ·{' '}
               {hubStats.totalQuestions} MCQs · {hubStats.completedQuizzes}/{hubStats.totalQuizzes}{' '}
               Done

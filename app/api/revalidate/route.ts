@@ -1,85 +1,25 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
-import firebaseConfig from '@/firebase-applet-config.json';
 import { submitIndexNowUrls } from '@/lib/seo/indexnow';
+import {
+  prewarmUrls,
+  resolveSafePrewarmOrigin,
+  verifyAdminFirebaseToken,
+} from '@/lib/seo/prewarm';
 
-const PRIMARY_ADMIN_EMAIL = 'pardeep1984@gmail.com';
 const MAX_CUSTOM_ITEMS = 20;
 
-interface FirebaseLookupAccount {
-  localId?: string;
-  email?: string;
-  emailVerified?: boolean;
-  disabled?: boolean;
-}
-
-interface FirebaseLookupResponse {
-  users?: FirebaseLookupAccount[];
-}
-
-async function hasAdminDoc(uid: string, idToken: string): Promise<boolean> {
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return false;
-  const projectId = firebaseConfig.projectId;
-  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(uid)}`;
-
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${idToken}` },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function verifyAdminFirebaseToken(idToken: string): Promise<{ uid: string; email: string } | null> {
-  if (!idToken || idToken.length > 4096) return null;
-  const apiKey = firebaseConfig.apiKey;
-  if (!apiKey) return null;
-
-  try {
-    const lookupRes = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(5000),
-      },
-    );
-    if (!lookupRes.ok) return null;
-
-    const payload = (await lookupRes.json()) as FirebaseLookupResponse;
-    const account = payload.users?.[0];
-    if (!account || account.disabled || !account.emailVerified || !account.localId || !account.email) {
-      return null;
-    }
-
-    const email = account.email.toLowerCase();
-    if (email === PRIMARY_ADMIN_EMAIL) {
-      return { uid: account.localId, email };
-    }
-
-    const isListedAdmin = await hasAdminDoc(account.localId, idToken);
-    if (isListedAdmin) {
-      return { uid: account.localId, email };
-    }
-
-    return null;
-  } catch {
-    return null;
-  }
-}
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
 
 /**
- * Automated, zero-secret on-demand cache purge endpoint.
+ * Automated, zero-secret on-demand cache purge + instant prewarm endpoint.
  * Authenticates callers via their verified Firebase Admin ID token (`Authorization: Bearer <idToken>`)
  * matching `firestore.rules` `isAdmin()`—no manual REVALIDATE_SECRET env variable required.
+ *
+ * Prewarms all invalidated paths BEFORE notifying IndexNow so crawlers hit hot, fresh HTML.
  */
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get('authorization') || '';
@@ -91,13 +31,7 @@ export async function POST(req: NextRequest) {
   if (!adminUser) {
     return NextResponse.json(
       { error: 'Unauthorized. Sign in with a verified admin account to purge caches.' },
-      {
-        status: 401,
-        headers: {
-          'Cache-Control': 'private, no-store',
-          'X-Robots-Tag': 'noindex, nofollow',
-        },
-      },
+      { status: 401, headers: NO_STORE_HEADERS },
     );
   }
 
@@ -107,6 +41,7 @@ export async function POST(req: NextRequest) {
     indexNowUrls?: unknown;
     classSlug?: unknown;
     chapterId?: unknown;
+    skipPrewarm?: unknown;
   } = {};
   try {
     body = (await req.json()) as typeof body;
@@ -144,6 +79,17 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Always prewarm purged pages + core hubs BEFORE pinging IndexNow so first crawler hit is warm
+  const prewarmTargets = ['/', '/explore', '/sitemap.xml', ...purgedPaths];
+  const prewarm =
+    body.skipPrewarm === true
+      ? { skipped: true }
+      : await prewarmUrls(prewarmTargets, {
+          baseUrl: resolveSafePrewarmOrigin(req.nextUrl.origin),
+          concurrency: 4,
+          timeoutMs: 10000,
+        });
+
   const indexNowCandidates = [...purgedPaths];
   if (Array.isArray(body.indexNowUrls)) {
     for (const u of body.indexNowUrls.slice(0, MAX_CUSTOM_ITEMS)) {
@@ -163,15 +109,10 @@ export async function POST(req: NextRequest) {
       revalidated: true,
       tags: Array.from(purgedTags),
       paths: purgedPaths,
+      prewarm,
       indexNow,
       timestamp: new Date().toISOString(),
     },
-    {
-      status: 200,
-      headers: {
-        'Cache-Control': 'private, no-store',
-        'X-Robots-Tag': 'noindex, nofollow',
-      },
-    },
+    { status: 200, headers: NO_STORE_HEADERS },
   );
 }

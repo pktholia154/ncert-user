@@ -83,7 +83,7 @@ export function RichAcademicText({
           return (
             <div
               key={`dm-${idx}`}
-              className="my-2 max-w-full overflow-x-auto rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/60"
+              className="my-2 max-w-full overflow-x-auto rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-2 sm:px-3 dark:border-slate-800 dark:bg-slate-900/60"
             >
               <MathFormula latex={block.latex} displayMode />
             </div>

@@ -1,0 +1,43 @@
+/**
+ * Next.js Server Boot Instrumentation.
+ * Prewarms Firestore taxonomy/catalog caches and top canonical HTML routes in the background
+ * right after a production container starts so the very first crawler request hits warm memory & ISR.
+ */
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  if (process.env.NODE_ENV !== 'production') return;
+  if (process.env.NEXT_PHASE === 'phase-production-build') return;
+
+  const timer = setTimeout(() => {
+    void (async () => {
+      try {
+        const [{ getAllSitemapTaxonomyData, getCatalogManifest }, { collectPrewarmPaths, prewarmUrls }] =
+          await Promise.all([
+            import('@/lib/data/firestore-reader'),
+            import('@/lib/seo/prewarm'),
+          ]);
+
+        // 1. Warm server data caches immediately
+        await Promise.allSettled([getAllSitemapTaxonomyData(), getCatalogManifest()]);
+
+        // 2. Warm top canonical routes against the local server instance (bounded, non-blocking)
+        const paths = await collectPrewarmPaths(60);
+        const port = Number(process.env.PORT) || 3000;
+        const localBase = `http://127.0.0.1:${port}`;
+        if (paths.length > 0) {
+          await prewarmUrls(['/sitemap.xml', ...paths], {
+            baseUrl: localBase,
+            concurrency: 3,
+            timeoutMs: 10000,
+          });
+        }
+      } catch {
+        // Startup prewarm is best-effort and must never crash the server
+      }
+    })();
+  }, 1500);
+
+  if (typeof timer === 'object' && typeof timer.unref === 'function') {
+    timer.unref();
+  }
+}

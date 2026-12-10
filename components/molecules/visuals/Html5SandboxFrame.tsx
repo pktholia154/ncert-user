@@ -67,14 +67,14 @@ export function Html5SandboxFrame({
   return (
     <figure
       id={id}
-      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
+      className="scroll-mt-28 rounded-xl border border-slate-200 bg-white px-2.5 py-3 sm:p-5 dark:border-slate-800 dark:bg-slate-900/70"
     >
       {title && (
-        <p className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
+        <p className="font-display reader-h4 font-semibold text-slate-900 dark:text-white">
           <RichAcademicText text={title} />
         </p>
       )}
-      <div className="mt-3 overflow-hidden rounded-lg border border-slate-200/80 bg-white dark:border-slate-700">
+      <div className="mt-2.5 overflow-hidden rounded-lg border border-slate-200/80 bg-white dark:border-slate-700">
         <iframe
           title={title || 'Interactive Visual'}
           sandbox="allow-scripts"
@@ -86,7 +86,7 @@ export function Html5SandboxFrame({
         />
       </div>
       {caption && (
-        <figcaption className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+        <figcaption className="mt-2.5 reader-meta text-slate-600 dark:text-slate-400">
           <RichAcademicText text={caption} />
         </figcaption>
       )}

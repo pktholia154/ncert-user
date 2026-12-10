@@ -15,6 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
+import { ClientIslandBoundary } from '@/components/atoms/ClientIslandBoundary';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
 import { LanguageSwitcher } from '@/components/molecules/LanguageSwitcher';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
@@ -167,11 +168,13 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
 
           {/* Zone 3: Compact Right Actions — Language (icon) · Theme (icon) · Install App (colored) · Sign in (light) */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <LanguageSwitcher
-              initialMedium={medium}
-              initialAvailableMediums={navContext?.availableMediums}
-              pageContext={pageContext}
-            />
+            <ClientIslandBoundary>
+              <LanguageSwitcher
+                initialMedium={medium}
+                initialAvailableMediums={navContext?.availableMediums}
+                pageContext={pageContext}
+              />
+            </ClientIslandBoundary>
 
             <button
               type="button"
@@ -187,7 +190,9 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
               )}
             </button>
 
-            <PWAInstallButton medium={effectiveLang} />
+            <ClientIslandBoundary>
+              <PWAInstallButton medium={effectiveLang} />
+            </ClientIslandBoundary>
 
             {user ? (
               <div className="flex items-center gap-1">
@@ -321,8 +326,12 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
       </nav>
 
       {/* Adaptive Apple / In-App Browser Visual Bottom Sheet & Feedback Toast */}
-      <PWAInstallSheet medium={effectiveLang} />
-      <PWAToastAndOffline medium={effectiveLang} />
+      <ClientIslandBoundary>
+        <PWAInstallSheet medium={effectiveLang} />
+      </ClientIslandBoundary>
+      <ClientIslandBoundary>
+        <PWAToastAndOffline medium={effectiveLang} />
+      </ClientIslandBoundary>
     </div>
   );
 }
