@@ -414,7 +414,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       const promise = (async () => {
         try {
           const { fsMod, clientMod } = await loadFirebaseModules();
-          const db = clientMod.getAppletDb();
+          const db = clientMod.getFirestoreDb();
           const userDocRef = fsMod.doc(db, 'users', targetUser.uid);
           const snap = await fsMod.getDoc(userDocRef);
           if (!snap.exists()) {
@@ -466,7 +466,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   /**
-   * Lazily initializes Firebase Auth + provisioned Applet Firestore DB
+   * Lazily initializes Firebase Auth + the `(default)` Firestore database
    * ONLY when a user explicitly signs in or returns with an active session hint.
    * Anonymous visitors and search/AI crawlers incur zero Firebase XHRs or auth iframes.
    */
@@ -508,9 +508,9 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
       setUser(nextUser);
       setAuthReady(true);
 
-      const db = clientMod.getAppletDb();
+      const db = clientMod.getFirestoreDb();
 
-      // Attach bounded live listeners ONLY to the provisioned applet DB when authenticated
+      // Attach bounded live listeners ONLY to the `(default)` Firestore DB when authenticated
       const progressPath = `users/${nextUser.uid}/progress`;
       unsubRef.current.progress = fsMod.onSnapshot(
         fsMod.query(
@@ -920,7 +920,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
 
           try {
             const { fsMod, clientMod } = await loadFirebaseModules();
-            const db = clientMod.getAppletDb();
+            const db = clientMod.getFirestoreDb();
             const ref = fsMod.doc(db, 'users', user.uid, 'progress', safeKey);
             const safeTitle =
               (entry.chapterTitle || 'NCERT Chapter').trim().slice(0, 180) || 'NCERT Chapter';
@@ -1028,7 +1028,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
           try {
             const { fsMod, clientMod } = await loadFirebaseModules();
             await fsMod.deleteDoc(
-              fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId),
+              fsMod.doc(clientMod.getFirestoreDb(), 'users', user.uid, 'bookmarks', safeId),
             );
           } catch (err) {
             try {
@@ -1060,7 +1060,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
             const profileReady = await ensureUserProfileDoc(user);
             if (!profileReady) return;
             const { fsMod, clientMod } = await loadFirebaseModules();
-            const bmRef = fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'bookmarks', safeId);
+            const bmRef = fsMod.doc(clientMod.getFirestoreDb(), 'users', user.uid, 'bookmarks', safeId);
             const existingBm = await fsMod.getDoc(bmRef);
             if (!existingBm.exists()) {
               await fsMod.setDoc(bmRef, {
@@ -1206,7 +1206,7 @@ export function StudyAppProvider({ children }: { children: React.ReactNode }) {
         }
 
         await fsMod.setDoc(
-          fsMod.doc(clientMod.getAppletDb(), 'users', user.uid, 'quiz_attempts', attemptId),
+          fsMod.doc(clientMod.getFirestoreDb(), 'users', user.uid, 'quiz_attempts', attemptId),
           payload,
         );
       } catch (err) {

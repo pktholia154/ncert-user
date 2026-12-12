@@ -159,6 +159,12 @@ service cloud.firestore {
       allow get: if isValidId(chapterId);
       allow list: if true;
       allow create, update, delete: if isAdmin() && isValidId(chapterId);
+
+      match /modules/{moduleId} {
+        allow get: if isValidId(chapterId) && isValidId(moduleId);
+        allow list: if isValidId(chapterId);
+        allow create, update, delete: if isAdmin() && isValidId(chapterId) && isValidId(moduleId);
+      }
     }
 
     match /route_registry/{routeId} {

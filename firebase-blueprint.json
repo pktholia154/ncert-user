@@ -68,6 +68,24 @@
       },
       "required": ["id", "medium", "classSlug", "subjectSlug", "chapterSlug", "title"]
     },
+    "ChapterModule": {
+      "title": "ChapterModule",
+      "description": "Public SEO chapter study module subcollection document (revision-notes, ncert-solutions, important-questions, mcq-quiz).",
+      "type": "object",
+      "properties": {
+        "moduleId": {
+          "type": "string",
+          "enum": ["revision-notes", "ncert-solutions", "important-questions", "mcq-quiz"],
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["moduleId"]
+    },
     "RouteRedirect": {
       "title": "RouteRedirect",
       "description": "Canonical 301 redirect or 410 tombstone entry in route_registry for GSC compliance.",
@@ -309,7 +327,11 @@
     },
     "/chapters/{chapterId}": {
       "schema": { "$ref": "#/entities/ChapterRecord" },
-      "description": "Public read-only chapter study modules and quiz definitions."
+      "description": "Public read-only chapter overview documents."
+    },
+    "/chapters/{chapterId}/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/ChapterModule" },
+      "description": "Public read-only chapter study module documents (revision-notes, ncert-solutions, important-questions, mcq-quiz)."
     },
     "/route_registry/{routeId}": {
       "schema": { "$ref": "#/entities/RouteRedirect" },

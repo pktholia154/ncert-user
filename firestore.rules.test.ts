@@ -19,6 +19,7 @@ test('firestore.rules enforces global default-deny catch-all and Eight Pillars p
   assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
   assert.match(rulesSource, /affectedKeys\(\)\.hasOnly\(/);
   assert.match(rulesSource, /userProfileExists\(userId\)/);
+  assert.match(rulesSource, /match \/modules\/\{moduleId\}/);
   assert.match(rulesSource, /match \/quiz_attempts\/\{attemptId\}[\s\S]*allow update: if false;/);
 });
 

@@ -1,5 +1,8 @@
 import firebaseConfig from '@/firebase-applet-config.json';
-import { getAllSitemapTaxonomyData } from '@/lib/data/firestore-reader';
+import {
+  FIRESTORE_DEFAULT_BASE,
+  getAllSitemapTaxonomyData,
+} from '@/lib/data/firestore-reader';
 import { buildSitemapShards } from '@/lib/seo/sitemap';
 import { getSiteBaseUrl } from '@/lib/seo/structured-data';
 
@@ -35,9 +38,7 @@ export interface PrewarmResult {
 
 async function hasAdminDoc(uid: string, idToken: string): Promise<boolean> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return false;
-  const projectId = firebaseConfig.projectId;
-  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(uid)}`;
+  const url = `${FIRESTORE_DEFAULT_BASE}/admins/${encodeURIComponent(uid)}`;
 
   try {
     const res = await fetch(url, {

@@ -35,7 +35,7 @@ export interface FirestoreErrorInfo {
 }
 
 let cachedApp: FirebaseApp | null = null;
-let cachedAppletDb: Firestore | null = null;
+let cachedDb: Firestore | null = null;
 let cachedAuth: Auth | null = null;
 let cachedGoogleProvider: GoogleAuthProvider | null = null;
 let connectionTested = false;
@@ -48,16 +48,16 @@ export function getFirebaseApp(): FirebaseApp {
 }
 
 /**
- * Provisioned applet Firestore database for authenticated student profiles,
+ * Single `(default)` Firestore database for authenticated student profiles,
  * reading progress, quiz attempts, and bookmarks (enforces deployed firestore.rules).
- * Public curriculum reads happen strictly server-side via REST — never from the client SDK.
+ * Public curriculum reads happen strictly server-side via REST against `(default)` — never from the client SDK.
  */
-export function getAppletDb(): Firestore {
-  if (!cachedAppletDb) {
+export function getFirestoreDb(): Firestore {
+  if (!cachedDb) {
     const app = getFirebaseApp();
-    cachedAppletDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    cachedDb = getFirestore(app);
   }
-  return cachedAppletDb;
+  return cachedDb;
 }
 
 export function getFirebaseAuth(): Auth {
@@ -106,7 +106,7 @@ export async function testFirestoreConnection(): Promise<boolean> {
   if (connectionTested || typeof window === 'undefined') return true;
   connectionTested = true;
   try {
-    await getDocFromServer(doc(getAppletDb(), 'test', 'connection'));
+    await getDocFromServer(doc(getFirestoreDb(), 'test', 'connection'));
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
@@ -118,4 +118,4 @@ export async function testFirestoreConnection(): Promise<boolean> {
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 export const FIREBASE_API_KEY = firebaseConfig.apiKey;
-export const FIREBASE_APPLET_DB_ID = firebaseConfig.firestoreDatabaseId;
+export const FIREBASE_DATABASE_ID = '(default)';
