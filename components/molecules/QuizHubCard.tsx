@@ -16,10 +16,20 @@ import {
   type QuizSessionDraft,
 } from '@/lib/quiz/analytics';
 
+export interface CloudQuizSummary {
+  latestScore: number;
+  total: number;
+  latestAccuracy: number;
+  bestAccuracy: number;
+  durationSeconds?: number;
+  attemptsCount: number;
+}
+
 interface QuizHubCardProps {
   quiz: NormalizedQuiz;
   draft?: QuizSessionDraft;
   history: CompletedQuizSnapshot[];
+  cloudSummary?: CloudQuizSummary | null;
   onStart: (quizId: string) => void;
   onResume: (quizId: string) => void;
   onRestart: (quizId: string) => void;
@@ -30,14 +40,30 @@ export function QuizHubCard({
   quiz,
   draft,
   history,
+  cloudSummary = null,
   onStart,
   onResume,
   onRestart,
   onReview,
 }: QuizHubCardProps) {
-  const latest = history[0] ?? null;
-  const bestAccuracy =
+  const latestLocal = history[0] ?? null;
+  const localBestAccuracy =
     history.length > 0 ? Math.max(...history.map((h) => h.accuracyPercent)) : null;
+
+  const hasCompleted = Boolean(latestLocal || cloudSummary);
+  const displayScore = latestLocal ? latestLocal.score : cloudSummary?.latestScore ?? 0;
+  const displayTotal = latestLocal ? latestLocal.total : cloudSummary?.total ?? quiz.questions.length;
+  const displayAccuracy = latestLocal
+    ? latestLocal.accuracyPercent
+    : cloudSummary?.latestAccuracy ?? 0;
+  const displayDuration = latestLocal
+    ? latestLocal.durationSeconds
+    : cloudSummary?.durationSeconds;
+  const bestAccuracy = Math.max(
+    localBestAccuracy ?? -1,
+    cloudSummary?.bestAccuracy ?? -1,
+  );
+  const totalAttemptsCount = Math.max(history.length, cloudSummary?.attemptsCount ?? 0);
 
   const draftAnsweredCount = draft ? Object.keys(draft.answers).length : 0;
   const hasDraft = Boolean(draft && draftAnsweredCount > 0);
@@ -74,17 +100,30 @@ export function QuizHubCard({
               </>
             )}
 
-            {!hasDraft && latest && (
+            {!hasDraft && hasCompleted && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  {latest.score}/{latest.total} ({latest.accuracyPercent}%)
+                  {displayScore}/{displayTotal} ({displayAccuracy}%)
                 </span>
-                <span className="hidden md:inline text-slate-400 dark:text-slate-500">
-                  ({formatHumanDuration(latest.durationSeconds)}
-                  {history.length > 1 && bestAccuracy !== null ? ` · Best ${bestAccuracy}%` : ''})
-                </span>
+                {(typeof displayDuration === 'number' ||
+                  (totalAttemptsCount > 1 && bestAccuracy >= 0)) && (
+                  <span className="hidden md:inline text-slate-400 dark:text-slate-500">
+                    (
+                    {[
+                      typeof displayDuration === 'number'
+                        ? formatHumanDuration(displayDuration)
+                        : null,
+                      totalAttemptsCount > 1 && bestAccuracy >= 0
+                        ? `Best ${bestAccuracy}%`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    )
+                  </span>
+                )}
               </>
             )}
           </div>
@@ -121,7 +160,7 @@ export function QuizHubCard({
                 <span>Resume</span>
               </button>
             </>
-          ) : latest ? (
+          ) : latestLocal ? (
             <>
               <button
                 type="button"
@@ -140,6 +179,15 @@ export function QuizHubCard({
                 <span>Review</span>
               </button>
             </>
+          ) : cloudSummary ? (
+            <button
+              type="button"
+              onClick={() => onStart(quiz.quizId)}
+              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retake</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -154,7 +202,7 @@ export function QuizHubCard({
       </div>
 
       {/* Subtle Bottom Progress Strip for In-Progress or Completed */}
-      {(hasDraft || latest) && (
+      {(hasDraft || hasCompleted) && (
         <div
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-0.5 bg-slate-100 dark:bg-slate-800"
@@ -163,14 +211,14 @@ export function QuizHubCard({
             className={`h-full transition-all duration-300 ${
               hasDraft
                 ? 'bg-amber-500 dark:bg-amber-400'
-                : (latest?.accuracyPercent ?? 0) >= 75
+                : displayAccuracy >= 75
                   ? 'bg-emerald-500 dark:bg-emerald-400'
-                  : (latest?.accuracyPercent ?? 0) >= 50
+                  : displayAccuracy >= 50
                     ? 'bg-indigo-500 dark:bg-indigo-400'
                     : 'bg-rose-500 dark:bg-rose-400'
             }`}
             style={{
-              width: `${hasDraft ? draftProgressPct : latest?.accuracyPercent ?? 0}%`,
+              width: `${hasDraft ? draftProgressPct : displayAccuracy}%`,
             }}
           />
         </div>

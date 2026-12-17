@@ -56,8 +56,10 @@ export function MermaidBlockClient({
       if (!data.trim()) return;
       try {
         const mod = await import('mermaid');
-        const mermaid = mod.default;
-        if (cancelled) return;
+        const mermaid =
+          mod.default ??
+          (globalThis as unknown as { mermaid?: typeof mod.default }).mermaid;
+        if (cancelled || !mermaid) return;
 
         mermaid.initialize({
           startOnLoad: false,

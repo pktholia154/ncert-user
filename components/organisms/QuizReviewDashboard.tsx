@@ -7,7 +7,9 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  Cloud,
   Flag,
+  LogIn,
   MinusCircle,
   RotateCcw,
   Target,
@@ -33,6 +35,8 @@ interface QuizReviewDashboardProps {
   notesHref?: string;
   solutionsHref?: string;
   savedToCloudNotice?: boolean;
+  isSignedIn?: boolean;
+  onSignInToSave?: () => void;
   onBackToHub: () => void;
   onRetakeFull: (quizId: string) => void;
   onPracticeMistakes: (quizId: string, questionIds: string[]) => void;
@@ -169,6 +173,8 @@ export function QuizReviewDashboard({
   notesHref,
   solutionsHref,
   savedToCloudNotice = false,
+  isSignedIn = false,
+  onSignInToSave,
   onBackToHub,
   onRetakeFull,
   onPracticeMistakes,
@@ -262,7 +268,7 @@ export function QuizReviewDashboard({
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
               Attempt #{attemptNumber} · {formattedDate}
-              {savedToCloudNotice ? ' · Saved to Profile' : ''}
+              {savedToCloudNotice && isSignedIn ? ' · Synced to Profile' : ''}
             </p>
           </div>
         </div>
@@ -309,6 +315,37 @@ export function QuizReviewDashboard({
           )}
         </div>
       </div>
+
+      {/* Visitor Sign-in CTA to Save Quiz Score & Analytics */}
+      {!isSignedIn && onSignInToSave && (
+        <div
+          role="region"
+          aria-label="Sign in to save quiz analytics"
+          className="rounded-xl border border-indigo-200/90 bg-indigo-50/65 px-3.5 py-3 dark:border-indigo-500/35 dark:bg-indigo-950/35 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200">
+            <Cloud
+              className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+              aria-hidden="true"
+            />
+            <p>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Save this quiz score to your account:
+              </span>{' '}
+              Sign in with Google to record this result, update your streak, and sync analytics
+              across devices.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignInToSave}
+            className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400 whitespace-nowrap shrink-0"
+          >
+            <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign in to Save</span>
+          </button>
+        </div>
+      )}
 
       {/* Hero Performance Summary Card */}
       <div className="rounded-xl border border-slate-200/90 bg-white px-2.5 py-3.5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/75">

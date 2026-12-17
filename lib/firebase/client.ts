@@ -55,7 +55,7 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirestoreDb(): Firestore {
   if (!cachedDb) {
     const app = getFirebaseApp();
-    cachedDb = getFirestore(app);
+    cachedDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
   return cachedDb;
 }

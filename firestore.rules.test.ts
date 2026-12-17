@@ -11,25 +11,39 @@ import {
 
 const rulesSource = fs.readFileSync('firestore.rules', 'utf8');
 
-test('firestore.rules enforces global default-deny catch-all and Eight Pillars primitives', () => {
-  assert.match(rulesSource, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+test('firestore.rules enforces global default-deny catch-all (with verified super-admin override) and Eight Pillars primitives', () => {
+  assert.match(rulesSource, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if isSuperAdmin\(\);/);
+  assert.match(rulesSource, /function isSuperAdmin\(\)/);
+  assert.match(rulesSource, /pardeep1984@gmail\.com/);
   assert.match(rulesSource, /function isValidId\(id\)/);
   assert.match(rulesSource, /function isValidMedium\(val\)/);
   assert.match(rulesSource, /function isValidContentMedium\(val\)/);
+  assert.match(rulesSource, /function isValidDateKey\(val\)/);
+  assert.match(rulesSource, /function isValidBookmarkPriority\(val\)/);
   assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
   assert.match(rulesSource, /affectedKeys\(\)\.hasOnly\(/);
   assert.match(rulesSource, /userProfileExists\(userId\)/);
   assert.match(rulesSource, /match \/modules\/\{moduleId\}/);
   assert.match(rulesSource, /match \/quiz_attempts\/\{attemptId\}[\s\S]*allow update: if false;/);
+  assert.match(rulesSource, /recentActivityDates\.size\(\) <= 90/);
 });
 
-test('Multi-medium validation: UserProfile accepts regional mediums and rejects nil, while StudyProgress allows nil', () => {
+test('Multi-medium validation: UserProfile accepts regional mediums + synced analytics and rejects nil, while StudyProgress allows nil', () => {
   assert.equal(
     validateUserProfilePayload(
       {
         uid: 'u1',
         displayName: 'Student',
         preferredMedium: 'ta',
+        dailyTarget: 3,
+        focusClassSlug: 'class-10',
+        currentStreak: 4,
+        longestStreak: 12,
+        totalStudyActions: 28,
+        todayDate: '2026-12-16',
+        todayActionsCount: 2,
+        lastActiveDate: '2026-12-16',
+        recentActivityDates: ['2026-12-16', '2026-12-15'],
         createdAt: 'server',
         updatedAt: 'server',
       },
@@ -64,6 +78,8 @@ test('Multi-medium validation: UserProfile accepts regional mediums and rejects 
         subjectSlug: 'hindi-malhar',
         chapterSlug: 'chapter-1-matrubhumi',
         chapterTitle: 'Matrubhumi',
+        subjectName: 'Hindi',
+        className: 'Class 6',
         lastModule: 'notes',
         percentComplete: 40,
         completed: false,
@@ -147,7 +163,7 @@ test('Dirty Dozen #4: Cross-user profile write is rejected', () => {
   assert.equal(res.valid, false);
 });
 
-test('Dirty Dozen #5 & #6: Oversized ID and oversized string poisoning are rejected', () => {
+test('Dirty Dozen #5 & #6: Oversized ID, oversized strings, and unbounded activity arrays are rejected', () => {
   assert.equal(isValidFirestoreId('a'.repeat(129)), false);
   assert.equal(isValidFirestoreId('bad/id with spaces'), false);
   const res = validateBookmarkPayload(
@@ -155,7 +171,7 @@ test('Dirty Dozen #5 & #6: Oversized ID and oversized string poisoning are rejec
       userId: 'u1',
       chapterKey: 'en_class-10_math_ch1',
       title: 'X'.repeat(500),
-      href: '/en/class-10/mathematics/real-numbers/notes',
+      href: '/class-10/mathematics/real-numbers/notes',
       createdAt: 'server',
     },
     'u1',
@@ -165,6 +181,39 @@ test('Dirty Dozen #5 & #6: Oversized ID and oversized string poisoning are rejec
     true,
   );
   assert.equal(res.valid, false);
+
+  const oversizedDates = Array.from({ length: 91 }, () => '2026-12-16');
+  const arrayRes = validateUserProfilePayload(
+    {
+      uid: 'u1',
+      displayName: 'Student',
+      preferredMedium: 'en',
+      recentActivityDates: oversizedDates,
+      createdAt: 'server',
+      updatedAt: 'server',
+    },
+    'u1',
+    'u1',
+    true,
+  );
+  assert.equal(arrayRes.valid, false);
+
+  const badPriorityRes = validateBookmarkPayload(
+    {
+      userId: 'u1',
+      chapterKey: 'en_class-10_math_ch1',
+      title: 'Real Numbers',
+      href: '/class-10/mathematics/real-numbers/notes',
+      priority: 'critical',
+      createdAt: 'server',
+    },
+    'u1',
+    'u1',
+    'bm1',
+    true,
+    true,
+  );
+  assert.equal(badPriorityRes.valid, false);
 });
 
 test('Dirty Dozen #7, #10, #12: Client timestamp forgery, invalid bounds, and orphan progress writes rejected', () => {
@@ -196,6 +245,23 @@ test('Dirty Dozen #7, #10, #12: Client timestamp forgery, invalid bounds, and or
       validBase.chapterKey,
       true,
       true,
+      true,
+    ).valid,
+    false,
+  );
+  // Invalid goal bounds (#10)
+  assert.equal(
+    validateUserProfilePayload(
+      {
+        uid: 'u1',
+        displayName: 'Student',
+        preferredMedium: 'en',
+        dailyTarget: 99,
+        createdAt: 'server',
+        updatedAt: 'server',
+      },
+      'u1',
+      'u1',
       true,
     ).valid,
     false,

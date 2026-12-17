@@ -21,6 +21,8 @@ import type { MediumId } from '@/lib/types/curriculum';
 export function StudyProgressHub({ medium }: { medium: MediumId }) {
   const {
     user,
+    authReady,
+    userDataLoaded,
     signingIn,
     authError,
     signInWithGoogle,
@@ -58,8 +60,8 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
               </h2>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 {user
-                  ? 'Completed chapters, bookmarks, and quiz scores are backed up to Firestore.'
-                  : 'Currently saved locally. Sign in with Google to sync across devices.'}
+                  ? 'Completed chapters, bookmarks, streaks, and quiz scores stay synced across your devices.'
+                  : 'Sign in with Google to record and sync your chapters, bookmarks, streaks, and quiz scores across devices.'}
               </p>
               {authError && (
                 <p className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
@@ -122,7 +124,9 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
         </section>
       )}
 
-      {/* Summary KPIs */}
+      {/* Summary KPIs & Synced History (authenticated users only) */}
+      {authReady && user && userDataLoaded && (
+        <>
       <section className="grid grid-cols-3 gap-2 sm:gap-3">
         <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900/70">
           <p className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -302,6 +306,8 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

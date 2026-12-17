@@ -68,6 +68,7 @@ export function ModuleStickyTabs({
     buildChapterUrl(classSlug, subjectSlug, chapterSlug, mod, medium);
   const {
     user,
+    userDataLoaded,
     recordChapterVisit,
     toggleChapterComplete,
     toggleBookmark,
@@ -82,8 +83,9 @@ export function ModuleStickyTabs({
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const uid = user?.uid ?? '';
 
-  // Record visit so Continue Reading card updates automatically (deduped per auth state + route)
+  // Record visit only for signed-in users after Firestore progress hydrates
   useEffect(() => {
+    if (!uid || !userDataLoaded) return;
     const visitKey = `${uid}:${chapterKey}:${activeModule}`;
     if (lastRecordedKeyRef.current === visitKey) return;
     lastRecordedKeyRef.current = visitKey;
@@ -112,9 +114,9 @@ export function ModuleStickyTabs({
       percentComplete: nextPercent,
       completed: currentProgress?.completed ?? false,
     });
-    // Only record on route/module navigation or initial auth hydration
+    // Record once per authenticated user + route/module after hydration
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, chapterKey, activeModule]);
+  }, [uid, userDataLoaded, chapterKey, activeModule]);
 
   // GPU-composited reading progress hairline (zero React re-renders on scroll)
   useEffect(() => {

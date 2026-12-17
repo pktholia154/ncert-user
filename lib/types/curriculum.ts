@@ -518,12 +518,24 @@ export interface BookmarkRecord {
   href: string;
   subjectName: string;
   className: string;
+  priority?: BookmarkPriority;
+  note?: string;
   createdAtIso: string;
 }
 
 export interface StudyGoalSettings {
   dailyTarget: number;
   focusClassSlug: string;
+}
+
+export interface UserAnalyticsSummary {
+  currentStreak: number;
+  longestStreak: number;
+  totalStudyActions: number;
+  todayDate: string;
+  todayActionsCount: number;
+  lastActiveDate: string;
+  recentActivityDates: string[];
 }
 
 export interface ChapterReadingStatus {

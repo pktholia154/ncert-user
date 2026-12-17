@@ -47,6 +47,7 @@ const nextConfig: NextConfig = {
   // Match 1-hour CDN s-maxage / ISR revalidation window
   expireTime: 3600,
   experimental: {
+    optimizePackageImports: ['lucide-react', 'recharts', 'motion'],
     staleTimes: {
       dynamic: 0,
       static: 0,
@@ -157,6 +158,25 @@ const nextConfig: NextConfig = {
         ignored: /.*/,
       };
     }
+
+    // Prevent Webpack from crawling/parsing 1,748 internal ESM chunks inside mermaid@12 (130 MB),
+    // which caused dev-server OOM crashes and 502 Bad Gateway errors.
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      mermaid$: `${process.cwd()}/node_modules/mermaid/dist/mermaid.min.js`,
+    };
+    config.module = config.module || {};
+    const mermaidNoParse = /mermaid[\\/]dist[\\/]mermaid\.min\.js$/;
+    const existingNoParse = config.module.noParse;
+    if (!existingNoParse) {
+      config.module.noParse = mermaidNoParse;
+    } else if (Array.isArray(existingNoParse)) {
+      config.module.noParse = [...existingNoParse, mermaidNoParse];
+    } else {
+      config.module.noParse = [existingNoParse, mermaidNoParse];
+    }
+
     return config;
   },
 };

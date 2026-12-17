@@ -85,9 +85,120 @@ export function parseGradeNumber(classSlugOrName: string): number {
   return match ? Number(match[0]) : 99;
 }
 
+export interface PersistedStreakStats {
+  longestStreak?: number;
+  todayDate?: string;
+  todayActionsCount?: number;
+}
+
+export interface ActivityAnalyticsUpdate {
+  currentStreak: number;
+  longestStreak: number;
+  totalStudyActions: number;
+  todayDate: string;
+  todayActionsCount: number;
+  lastActiveDate: string;
+  recentActivityDates: string[];
+}
+
+/**
+ * Computes consecutive streak lengths from a set of YYYY-MM-DD date keys relative to `now`.
+ */
+export function computeStreaksFromDateKeys(
+  dateKeys: Iterable<string>,
+  now: Date,
+): { currentStreak: number; longestStreak: number } {
+  const uniqueSet = new Set<string>();
+  for (const raw of dateKeys) {
+    if (raw && raw.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      uniqueSet.add(raw);
+    }
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = toLocalDateKey(today);
+  const activeToday = uniqueSet.has(todayKey);
+
+  let currentStreak = 0;
+  const startOffset = activeToday ? 0 : 1;
+  for (let offset = startOffset; offset < 365; offset++) {
+    const dt = new Date(today);
+    dt.setDate(today.getDate() - offset);
+    if (uniqueSet.has(toLocalDateKey(dt))) {
+      currentStreak += 1;
+    } else {
+      break;
+    }
+  }
+
+  const sorted = Array.from(uniqueSet).sort();
+  let longestStreak = 0;
+  let running = 0;
+  let prevTime: number | null = null;
+  for (const key of sorted) {
+    const [y, m, d] = key.split('-').map(Number);
+    const utcMs = Date.UTC(y, m - 1, d);
+    if (prevTime !== null && utcMs - prevTime === 86400000) {
+      running += 1;
+    } else {
+      running = 1;
+    }
+    if (running > longestStreak) longestStreak = running;
+    prevTime = utcMs;
+  }
+
+  return {
+    currentStreak,
+    longestStreak: Math.max(longestStreak, currentStreak),
+  };
+}
+
+/**
+ * Produces the next bounded Firestore analytics update when a signed-in student logs a study action.
+ */
+export function computeNextActivityAnalytics(
+  prev: {
+    recentActivityDates: string[];
+    longestStreak: number;
+    todayDate: string;
+    todayActionsCount: number;
+    totalStudyActions: number;
+  },
+  now: Date = new Date(),
+): ActivityAnalyticsUpdate {
+  const todayKey = toLocalDateKey(now);
+  const uniqueDates = new Set<string>();
+  if (todayKey) uniqueDates.add(todayKey);
+  for (const raw of prev.recentActivityDates) {
+    if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      uniqueDates.add(raw);
+    }
+  }
+  const recentActivityDates = Array.from(uniqueDates)
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 90);
+
+  const { currentStreak, longestStreak } = computeStreaksFromDateKeys(recentActivityDates, now);
+  const nextTodayCount =
+    prev.todayDate === todayKey
+      ? Math.min(500, Math.max(0, prev.todayActionsCount) + 1)
+      : 1;
+  const nextTotalActions = Math.min(1000000, Math.max(0, prev.totalStudyActions) + 1);
+
+  return {
+    currentStreak: Math.min(3650, currentStreak),
+    longestStreak: Math.min(3650, Math.max(prev.longestStreak, longestStreak, currentStreak)),
+    totalStudyActions: nextTotalActions,
+    todayDate: todayKey,
+    todayActionsCount: nextTodayCount,
+    lastActiveDate: todayKey,
+    recentActivityDates,
+  };
+}
+
 /**
  * Deterministically computes current streak, longest streak, today's study actions,
- * and the rolling 7-day consistency grid from real reading, quiz, bookmark, and session dates.
+ * and the rolling 7-day consistency grid from real synced reading, quiz, bookmark, and activity dates.
  */
 export function computeStreakSummary(
   progressList: StudyProgressRecord[],
@@ -95,6 +206,7 @@ export function computeStreakSummary(
   bookmarks: BookmarkRecord[],
   recordedActivityDates: string[],
   now: Date | null = null,
+  persistedStats?: PersistedStreakStats,
 ): StreakSummary {
   if (!now) {
     const placeholderDays: DayActivityPoint[] = Array.from({ length: 7 }, (_, idx) => ({
@@ -131,8 +243,16 @@ export function computeStreakSummary(
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayKey = toLocalDateKey(today);
-  const activeToday = countsByDay.has(todayKey);
-  const todayActionsCount = countsByDay.get(todayKey) ?? 0;
+  const persistedTodayCount =
+    persistedStats?.todayDate === todayKey && typeof persistedStats.todayActionsCount === 'number'
+      ? Math.max(0, persistedStats.todayActionsCount)
+      : 0;
+  const computedTodayCount = countsByDay.get(todayKey) ?? 0;
+  const todayActionsCount = Math.max(computedTodayCount, persistedTodayCount);
+  const activeToday = todayActionsCount > 0;
+  if (activeToday && !countsByDay.has(todayKey)) {
+    countsByDay.set(todayKey, todayActionsCount);
+  }
 
   // Build rolling 7-day strip (6 days ago -> today)
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -141,7 +261,7 @@ export function computeStreakSummary(
     const dt = new Date(today);
     dt.setDate(today.getDate() - offset);
     const key = toLocalDateKey(dt);
-    const eventsCount = countsByDay.get(key) ?? 0;
+    const eventsCount = key === todayKey ? todayActionsCount : (countsByDay.get(key) ?? 0);
     last7Days.push({
       dateKey: key,
       dayShort: dayLabels[dt.getDay()],
@@ -153,41 +273,11 @@ export function computeStreakSummary(
   }
 
   const activeDaysThisWeek = last7Days.filter((d) => d.active).length;
-
-  // Current streak: consecutive active days ending today (or yesterday if not yet active today)
-  let currentStreak = 0;
-  const startOffset = activeToday ? 0 : 1;
-  for (let offset = startOffset; offset < 365; offset++) {
-    const dt = new Date(today);
-    dt.setDate(today.getDate() - offset);
-    const key = toLocalDateKey(dt);
-    if (countsByDay.has(key)) {
-      currentStreak += 1;
-    } else {
-      break;
-    }
-  }
-
-  // Longest streak across all recorded distinct active days
-  const sortedDayKeys = Array.from(countsByDay.keys()).sort();
-  let longestStreak = 0;
-  let running = 0;
-  let prevTime: number | null = null;
-  for (const key of sortedDayKeys) {
-    const [y, m, d] = key.split('-').map(Number);
-    const utcMs = Date.UTC(y, m - 1, d);
-    if (prevTime !== null && utcMs - prevTime === 86400000) {
-      running += 1;
-    } else {
-      running = 1;
-    }
-    if (running > longestStreak) longestStreak = running;
-    prevTime = utcMs;
-  }
+  const { currentStreak, longestStreak } = computeStreaksFromDateKeys(countsByDay.keys(), now);
 
   return {
     currentStreak,
-    longestStreak: Math.max(longestStreak, currentStreak),
+    longestStreak: Math.max(longestStreak, currentStreak, persistedStats?.longestStreak ?? 0),
     activeDaysThisWeek,
     activeToday,
     todayActionsCount,
@@ -238,7 +328,9 @@ export function computeStudentRank(
   const progressPercent =
     idx === tiers.length - 1
       ? 100
-      : Math.min(100, Math.max(4, Math.round(((points - currentTier.min) / span) * 100)));
+      : points === 0
+        ? 0
+        : Math.min(100, Math.max(4, Math.round(((points - currentTier.min) / span) * 100)));
 
   return {
     title: currentTier.title,

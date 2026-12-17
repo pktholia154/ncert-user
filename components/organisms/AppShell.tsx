@@ -17,6 +17,7 @@ import {
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { ClientIslandBoundary } from '@/components/atoms/ClientIslandBoundary';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
+import { AuthRequiredModal } from '@/components/molecules/AuthRequiredModal';
 import { LanguageSwitcher } from '@/components/molecules/LanguageSwitcher';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
 import { PWAInstallSheet } from '@/components/molecules/PWAInstallSheet';
@@ -325,12 +326,15 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
         </div>
       </nav>
 
-      {/* Adaptive Apple / In-App Browser Visual Bottom Sheet & Feedback Toast */}
+      {/* Adaptive Apple / In-App Browser Visual Bottom Sheet, Auth Gate Modal & Feedback Toast */}
       <ClientIslandBoundary>
         <PWAInstallSheet medium={effectiveLang} />
       </ClientIslandBoundary>
       <ClientIslandBoundary>
         <PWAToastAndOffline medium={effectiveLang} />
+      </ClientIslandBoundary>
+      <ClientIslandBoundary>
+        <AuthRequiredModal medium={effectiveLang} />
       </ClientIslandBoundary>
     </div>
   );

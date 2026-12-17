@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { QuizHubCard } from '@/components/molecules/QuizHubCard';
+import { QuizHubCard, type CloudQuizSummary } from '@/components/molecules/QuizHubCard';
 import { QuizActiveRunner } from '@/components/organisms/QuizActiveRunner';
 import { QuizReviewDashboard } from '@/components/organisms/QuizReviewDashboard';
 import { useStudyApp } from '@/components/providers/StudyAppProvider';
@@ -14,6 +14,7 @@ import {
   type QuizSessionDraft,
 } from '@/lib/quiz/analytics';
 import {
+  clearLegacyQuizStorage,
   clearQuizDraft,
   loadChapterQuizStore,
   saveCompletedQuizSnapshot,
@@ -72,14 +73,41 @@ export function QuizRunner({
     total: number;
   } | null>(null);
 
-  const { recordQuizAttempt } = useStudyApp();
+  const { user, quizAttempts, recordQuizAttempt, promptSignInForQuizSave } = useStudyApp();
+  const uid = user?.uid ?? null;
+  const prevUidRef = useRef<string | null>(null);
+  const sessionSnapshotsRef = useRef<Record<string, CompletedQuizSnapshot>>({});
 
   const quizIdsKey = quizzes.map((q) => q.quizId).join('|');
 
-  // Hydrate per-quiz drafts, completed review snapshots, and optional query params after mount (zero SSR Suspense bailout)
+  // Hydrate uid-scoped per-quiz drafts/history (never read anonymous local storage) and optional query params after mount
   useEffect(() => {
     let active = true;
-    const loaded = loadChapterQuizStore(chapterKey);
+    clearLegacyQuizStorage();
+    const prevUid = prevUidRef.current;
+    prevUidRef.current = uid;
+
+    let loaded: ChapterQuizStore;
+    let savedPendingQuizId: string | null = null;
+    if (uid) {
+      loaded = loadChapterQuizStore(chapterKey, uid);
+      // If visitor just finished a quiz and signed in to save it, persist their session snapshot cleanly
+      const pendingSnaps = Object.values(sessionSnapshotsRef.current);
+      if (pendingSnaps.length > 0) {
+        for (const snap of pendingSnaps) {
+          loaded = saveCompletedQuizSnapshot(chapterKey, snap, uid);
+          savedPendingQuizId = snap.quizId;
+        }
+        sessionSnapshotsRef.current = {};
+      }
+    } else {
+      loaded = { drafts: {}, history: {} };
+      if (prevUid) {
+        // Explicit sign-out: clear session snapshots so no previous user's review leaks
+        sessionSnapshotsRef.current = {};
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     const tierParam = params.get('tier');
     const quizParam = params.get('quiz');
@@ -88,6 +116,12 @@ export function QuizRunner({
     queueMicrotask(() => {
       if (!active) return;
       setStore(loaded);
+      if (!uid && prevUid) {
+        setSavedNoticeQuizId(null);
+        setMode((current) => (current.view === 'review' ? { view: 'hub' } : current));
+      } else if (uid && savedPendingQuizId) {
+        setSavedNoticeQuizId(savedPendingQuizId);
+      }
       if (
         tierParam === 'foundation' ||
         tierParam === 'board' ||
@@ -102,7 +136,7 @@ export function QuizRunner({
     return () => {
       active = false;
     };
-  }, [chapterKey, quizIdsKey]);
+  }, [chapterKey, quizIdsKey, uid]);
 
   // Hide the sibling SSR question bank only while the student is actively taking or reviewing a quiz
   useEffect(() => {
@@ -127,15 +161,47 @@ export function QuizRunner({
     return quizzes.filter((qz) => qz.mappedTier === tierFilter);
   }, [quizzes, tierFilter]);
 
-  // Chapter-level summary metrics across all individual quizzes
+  // Cloud-synced attempt summaries by quizId for this chapter (enables cross-device progress visibility)
+  const cloudSummaryByQuizId = useMemo(() => {
+    const map: Record<string, CloudQuizSummary> = {};
+    if (!uid) return map;
+    const chapterAttempts = quizAttempts.filter((a) => a.chapterKey === chapterKey);
+    for (const qz of quizzes) {
+      const matching = chapterAttempts.filter(
+        (a) =>
+          (a.quizId && a.quizId === qz.quizId) ||
+          (!a.quizId && a.quizTitle && a.quizTitle === qz.title),
+      );
+      if (matching.length === 0) continue;
+      const latest = matching[0];
+      const bestAccuracy = Math.max(...matching.map((m) => m.accuracyPercent));
+      map[qz.quizId] = {
+        latestScore: latest.score,
+        total: latest.total,
+        latestAccuracy: latest.accuracyPercent,
+        bestAccuracy,
+        durationSeconds: latest.durationSeconds,
+        attemptsCount: matching.length,
+      };
+    }
+    return map;
+  }, [chapterKey, quizAttempts, quizzes, uid]);
+
+  // Chapter-level summary metrics across all individual quizzes (merged local + cloud for signed-in users)
   const hubStats = useMemo(() => {
     let completedQuizzes = 0;
     let totalBestAccuracy = 0;
     for (const qz of quizzes) {
-      const h = store.history[qz.quizId];
-      if (h && h.length > 0) {
+      const localHistory = store.history[qz.quizId];
+      const cloudSummary = cloudSummaryByQuizId[qz.quizId];
+      const localBest =
+        localHistory && localHistory.length > 0
+          ? Math.max(...localHistory.map((item) => item.accuracyPercent))
+          : null;
+      const cloudBest = cloudSummary ? cloudSummary.bestAccuracy : null;
+      if (localBest !== null || cloudBest !== null) {
         completedQuizzes += 1;
-        totalBestAccuracy += Math.max(...h.map((item) => item.accuracyPercent));
+        totalBestAccuracy += Math.max(localBest ?? 0, cloudBest ?? 0);
       }
     }
     const avgBestAccuracy =
@@ -146,7 +212,7 @@ export function QuizRunner({
       totalQuestions: questions.length,
       avgBestAccuracy,
     };
-  }, [questions.length, quizzes, store.history]);
+  }, [cloudSummaryByQuizId, questions.length, quizzes, store.history]);
 
   const scrollToTopOfQuiz = () => {
     if (typeof window !== 'undefined') {
@@ -168,13 +234,21 @@ export function QuizRunner({
 
   const handleRestartQuiz = useCallback(
     (quizId: string) => {
-      const updated = clearQuizDraft(chapterKey, quizId);
-      setStore(updated);
+      if (uid) {
+        const updated = clearQuizDraft(chapterKey, quizId, uid);
+        setStore(updated);
+      } else {
+        setStore((prev) => {
+          const nextDrafts = { ...prev.drafts };
+          delete nextDrafts[quizId];
+          return { ...prev, drafts: nextDrafts };
+        });
+      }
       setDrillBanner(null);
       setMode({ view: 'attempt', quizId, sessionNonce: Date.now() });
       scrollToTopOfQuiz();
     },
-    [chapterKey],
+    [chapterKey, uid],
   );
 
   const handleOpenReview = useCallback((quizId: string) => {
@@ -185,10 +259,20 @@ export function QuizRunner({
 
   const handleDraftChange = useCallback(
     (draft: QuizSessionDraft) => {
-      const updated = saveQuizDraft(chapterKey, draft);
-      setStore(updated);
+      if (uid) {
+        const updated = saveQuizDraft(chapterKey, draft, uid);
+        setStore(updated);
+      } else {
+        setStore((prev) => ({
+          ...prev,
+          drafts: {
+            ...prev.drafts,
+            [draft.quizId]: draft,
+          },
+        }));
+      }
     },
-    [chapterKey],
+    [chapterKey, uid],
   );
 
   const handleSubmitFullQuiz = useCallback(
@@ -219,28 +303,47 @@ export function QuizRunner({
         completedAtIso: new Date().toISOString(),
       };
 
-      const updated = saveCompletedQuizSnapshot(chapterKey, snapshot);
-      setStore(updated);
-      setSavedNoticeQuizId(quiz.quizId);
+      if (uid) {
+        const updated = saveCompletedQuizSnapshot(chapterKey, snapshot, uid);
+        setStore(updated);
+        setSavedNoticeQuizId(quiz.quizId);
+      } else {
+        sessionSnapshotsRef.current[quiz.quizId] = snapshot;
+        setStore((prev) => {
+          const nextDrafts = { ...prev.drafts };
+          delete nextDrafts[quiz.quizId];
+          const prevHistory = prev.history[quiz.quizId] ?? [];
+          return {
+            drafts: nextDrafts,
+            history: {
+              ...prev.history,
+              [quiz.quizId]: [snapshot, ...prevHistory].slice(0, 10),
+            },
+          };
+        });
+        setSavedNoticeQuizId(null);
+      }
       setDrillBanner(null);
       setMode({ view: 'review', quizId: quiz.quizId });
       scrollToTopOfQuiz();
 
-      await recordQuizAttempt({
-        chapterKey,
-        chapterTitle,
-        quizId: quiz.quizId,
-        quizTitle: quiz.title,
-        tier: quiz.mappedTier,
-        score: report.score,
-        total: report.total,
-        wrongCount: report.wrongCount,
-        skippedCount: report.skippedCount,
-        durationSeconds: report.durationSeconds,
-        accuracyPercent: report.accuracyPercent,
-      });
+      if (uid) {
+        await recordQuizAttempt({
+          chapterKey,
+          chapterTitle,
+          quizId: quiz.quizId,
+          quizTitle: quiz.title,
+          tier: quiz.mappedTier,
+          score: report.score,
+          total: report.total,
+          wrongCount: report.wrongCount,
+          skippedCount: report.skippedCount,
+          durationSeconds: report.durationSeconds,
+          accuracyPercent: report.accuracyPercent,
+        });
+      }
     },
-    [chapterKey, chapterTitle, recordQuizAttempt],
+    [chapterKey, chapterTitle, recordQuizAttempt, uid],
   );
 
   const handlePracticeMistakes = useCallback((quizId: string, questionIds: string[]) => {
@@ -352,7 +455,28 @@ export function QuizRunner({
           nextQuiz={nextQuiz}
           notesHref={notesHref}
           solutionsHref={solutionsHref}
-          savedToCloudNotice={savedNoticeQuizId === activeQuiz.quizId}
+          savedToCloudNotice={Boolean(uid && savedNoticeQuizId === activeQuiz.quizId)}
+          isSignedIn={Boolean(uid)}
+          onSignInToSave={
+            !uid && quizHistory[0]
+              ? () => {
+                  const latest = quizHistory[0];
+                  promptSignInForQuizSave({
+                    chapterKey,
+                    chapterTitle,
+                    quizId: activeQuiz.quizId,
+                    quizTitle: activeQuiz.title,
+                    tier: activeQuiz.mappedTier,
+                    score: latest.score,
+                    total: latest.total,
+                    wrongCount: latest.wrongCount,
+                    skippedCount: latest.skippedCount,
+                    durationSeconds: latest.durationSeconds,
+                    accuracyPercent: latest.accuracyPercent,
+                  });
+                }
+              : undefined
+          }
           onBackToHub={() => {
             setMode({ view: 'hub' });
             scrollToTopOfQuiz();
@@ -428,6 +552,7 @@ export function QuizRunner({
               quiz={qz}
               draft={store.drafts[qz.quizId]}
               history={store.history[qz.quizId] ?? []}
+              cloudSummary={cloudSummaryByQuizId[qz.quizId] ?? null}
               onStart={handleStartQuiz}
               onResume={handleResumeQuiz}
               onRestart={handleRestartQuiz}

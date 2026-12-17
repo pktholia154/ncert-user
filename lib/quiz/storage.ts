@@ -1,6 +1,7 @@
 import type { CompletedQuizSnapshot, QuizSessionDraft } from '@/lib/quiz/analytics';
 
-const STORAGE_KEY = 'ncert_plus_quiz_sessions_v2';
+const LEGACY_STORAGE_KEY = 'ncert_plus_quiz_sessions_v2';
+const USER_STORAGE_PREFIX = 'ncert_plus_quiz_sessions_v3_';
 
 export interface ChapterQuizStore {
   drafts: Record<string, QuizSessionDraft>;
@@ -14,10 +15,26 @@ const EMPTY_CHAPTER_STORE: ChapterQuizStore = {
   history: {},
 };
 
-function readAll(): FullQuizStore {
-  if (typeof window === 'undefined') return {};
+function getStorageKey(uid?: string | null): string | null {
+  if (!uid || !uid.trim()) return null;
+  return `${USER_STORAGE_PREFIX}${uid.trim()}`;
+}
+
+export function clearLegacyQuizStorage(): void {
+  if (typeof window === 'undefined') return;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function readAll(uid?: string | null): FullQuizStore {
+  if (typeof window === 'undefined') return {};
+  const key = getStorageKey(uid);
+  if (!key) return {};
+  try {
+    const raw = window.localStorage.getItem(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     return parsed && typeof parsed === 'object' ? (parsed as FullQuizStore) : {};
@@ -26,17 +43,19 @@ function readAll(): FullQuizStore {
   }
 }
 
-function writeAll(store: FullQuizStore): void {
+function writeAll(store: FullQuizStore, uid?: string | null): void {
   if (typeof window === 'undefined') return;
+  const key = getStorageKey(uid);
+  if (!key) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(key, JSON.stringify(store));
   } catch {
     // Ignore private browsing / quota errors
   }
 }
 
-export function loadChapterQuizStore(chapterKey: string): ChapterQuizStore {
-  const all = readAll();
+export function loadChapterQuizStore(chapterKey: string, uid?: string | null): ChapterQuizStore {
+  const all = readAll(uid);
   const chapter = all[chapterKey];
   if (!chapter) return { drafts: {}, history: {} };
   return {
@@ -45,8 +64,12 @@ export function loadChapterQuizStore(chapterKey: string): ChapterQuizStore {
   };
 }
 
-export function saveQuizDraft(chapterKey: string, draft: QuizSessionDraft): ChapterQuizStore {
-  const all = readAll();
+export function saveQuizDraft(
+  chapterKey: string,
+  draft: QuizSessionDraft,
+  uid?: string | null,
+): ChapterQuizStore {
+  const all = readAll(uid);
   const existing = all[chapterKey] ?? EMPTY_CHAPTER_STORE;
   const updated: ChapterQuizStore = {
     drafts: {
@@ -56,12 +79,16 @@ export function saveQuizDraft(chapterKey: string, draft: QuizSessionDraft): Chap
     history: existing.history ?? {},
   };
   all[chapterKey] = updated;
-  writeAll(all);
+  writeAll(all, uid);
   return updated;
 }
 
-export function clearQuizDraft(chapterKey: string, quizId: string): ChapterQuizStore {
-  const all = readAll();
+export function clearQuizDraft(
+  chapterKey: string,
+  quizId: string,
+  uid?: string | null,
+): ChapterQuizStore {
+  const all = readAll(uid);
   const existing = all[chapterKey] ?? EMPTY_CHAPTER_STORE;
   const nextDrafts = { ...existing.drafts };
   delete nextDrafts[quizId];
@@ -70,15 +97,16 @@ export function clearQuizDraft(chapterKey: string, quizId: string): ChapterQuizS
     history: existing.history ?? {},
   };
   all[chapterKey] = updated;
-  writeAll(all);
+  writeAll(all, uid);
   return updated;
 }
 
 export function saveCompletedQuizSnapshot(
   chapterKey: string,
   snapshot: CompletedQuizSnapshot,
+  uid?: string | null,
 ): ChapterQuizStore {
-  const all = readAll();
+  const all = readAll(uid);
   const existing = all[chapterKey] ?? EMPTY_CHAPTER_STORE;
   const nextDrafts = { ...existing.drafts };
   delete nextDrafts[snapshot.quizId];
@@ -94,6 +122,6 @@ export function saveCompletedQuizSnapshot(
     },
   };
   all[chapterKey] = updated;
-  writeAll(all);
+  writeAll(all, uid);
   return updated;
 }

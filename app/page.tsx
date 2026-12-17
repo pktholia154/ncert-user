@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import {
   generateHomeMetadata,
   renderHomeView,
-} from '@/components/templates/CurriculumViews';
+} from '@/components/templates/HomeView';
 
 export const revalidate = 3600;
 

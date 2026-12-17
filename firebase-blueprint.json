@@ -126,7 +126,7 @@
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private student account profile isolated strictly to the authenticated owner.",
+      "description": "Private student account profile, study goals, and synced streak/activity analytics isolated strictly to the authenticated owner.",
       "type": "object",
       "properties": {
         "uid": {
@@ -147,6 +147,50 @@
           "type": "string",
           "enum": ["en", "hi", "ta", "te", "kn", "ml", "mr", "gu", "bn", "pa", "ur", "or", "as"],
           "maxLength": 10
+        },
+        "dailyTarget": {
+          "type": "integer",
+          "description": "Daily study session goal target (1 to 10)."
+        },
+        "focusClassSlug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]+$",
+          "description": "Selected class filter for syllabus analytics (e.g., all, class-10)."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current consecutive active study days."
+        },
+        "longestStreak": {
+          "type": "integer",
+          "description": "All-time longest consecutive active study days."
+        },
+        "totalStudyActions": {
+          "type": "integer",
+          "description": "Total recorded study actions across chapters, quizzes, and saves."
+        },
+        "todayDate": {
+          "type": "string",
+          "maxLength": 10,
+          "minLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local YYYY-MM-DD date key corresponding to todayActionsCount."
+        },
+        "todayActionsCount": {
+          "type": "integer",
+          "description": "Number of recorded study actions on todayDate."
+        },
+        "lastActiveDate": {
+          "type": "string",
+          "maxLength": 10,
+          "minLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Most recent active study date (YYYY-MM-DD)."
+        },
+        "recentActivityDates": {
+          "type": "array",
+          "description": "Bounded rolling list (max 90 entries) of distinct YYYY-MM-DD study dates for cross-device streak computation."
         },
         "createdAt": {
           "type": "string",
@@ -194,6 +238,14 @@
         "chapterTitle": {
           "type": "string",
           "maxLength": 180
+        },
+        "subjectName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 64
         },
         "lastModule": {
           "type": "string",
@@ -291,7 +343,7 @@
     },
     "StudyBookmark": {
       "title": "StudyBookmark",
-      "description": "Student bookmark referencing a specific chapter and module.",
+      "description": "Student bookmark referencing a specific chapter and module, with cross-device priority and revision note.",
       "type": "object",
       "properties": {
         "userId": {
@@ -312,7 +364,28 @@
           "type": "string",
           "maxLength": 256
         },
+        "subjectName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "normal", "low"],
+          "maxLength": 16
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 220
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -343,7 +416,7 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account profile owned strictly by userId."
+      "description": "Private user account profile, study goals, and synced streak/activity analytics owned strictly by userId."
     },
     "/users/{userId}/progress/{chapterKey}": {
       "schema": { "$ref": "#/entities/StudyProgress" },
@@ -355,7 +428,7 @@
     },
     "/users/{userId}/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/StudyBookmark" },
-      "description": "Student saved chapter bookmarks."
+      "description": "Student saved chapter bookmarks with synced priority and study notes."
     }
   }
 }

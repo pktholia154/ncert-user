@@ -1,9 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 1. Global Default-Deny Safety Net
+    // 1. Global Default-Deny Safety Net (Verified Super-Admin Override for Admin CMS + Frontend)
+    // Denies all unspecified paths for every non-admin user; grants verified pardeep1984@gmail.com
+    // full read/write access across all collections and subcollections.
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isSuperAdmin();
     }
 
     // 2. Reusable Hardened Primitives
@@ -31,10 +33,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'pardeep1984@gmail.com';
+    }
+
     function isAdmin() {
-      return isVerifiedUser() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'pardeep1984@gmail.com'
+      return isSuperAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
@@ -70,14 +78,45 @@ service cloud.firestore {
       );
     }
 
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidBookmarkPriority(val) {
+      return val is string && val.size() <= 16 && (
+        val == 'high' ||
+        val == 'normal' ||
+        val == 'low'
+      );
+    }
+
     // 3. Validation Blueprints (Anti-Update-Gap)
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'preferredMedium', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredMedium', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'preferredMedium',
+          'dailyTarget', 'focusClassSlug',
+          'currentStreak', 'longestStreak', 'totalStudyActions',
+          'todayDate', 'todayActionsCount', 'lastActiveDate', 'recentActivityDates',
+          'createdAt', 'updatedAt'
+        ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid && data.uid == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && (!('email' in data) || (data.email is string && data.email.size() <= 180))
         && isValidMedium(data.preferredMedium)
+        && (!('dailyTarget' in data) || (data.dailyTarget is int && data.dailyTarget >= 1 && data.dailyTarget <= 10))
+        && (!('focusClassSlug' in data) || (data.focusClassSlug is string && data.focusClassSlug.size() >= 1 && data.focusClassSlug.size() <= 64 && data.focusClassSlug.matches('^[a-z0-9\\-]+$')))
+        && (!('currentStreak' in data) || (data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 3650))
+        && (!('longestStreak' in data) || (data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 3650))
+        && (!('totalStudyActions' in data) || (data.totalStudyActions is int && data.totalStudyActions >= 0 && data.totalStudyActions <= 1000000))
+        && (!('todayDate' in data) || isValidDateKey(data.todayDate))
+        && (!('todayActionsCount' in data) || (data.todayActionsCount is int && data.todayActionsCount >= 0 && data.todayActionsCount <= 500))
+        && (!('lastActiveDate' in data) || isValidDateKey(data.lastActiveDate))
+        && (!('recentActivityDates' in data) || (
+          data.recentActivityDates is list
+          && data.recentActivityDates.size() <= 90
+          && (data.recentActivityDates.size() == 0 || isValidDateKey(data.recentActivityDates[0]))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -90,8 +129,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'userId', 'chapterKey', 'medium', 'classSlug', 'subjectSlug',
-          'chapterSlug', 'chapterTitle', 'lastModule', 'percentComplete',
-          'completed', 'createdAt', 'updatedAt'
+          'chapterSlug', 'chapterTitle', 'subjectName', 'className',
+          'lastModule', 'percentComplete', 'completed', 'createdAt', 'updatedAt'
         ])
         && data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid && data.userId == userId
         && data.chapterKey is string && isValidId(data.chapterKey) && data.chapterKey == chapterKey
@@ -100,6 +139,8 @@ service cloud.firestore {
         && data.subjectSlug is string && data.subjectSlug.size() >= 1 && data.subjectSlug.size() <= 64
         && data.chapterSlug is string && data.chapterSlug.size() >= 1 && data.chapterSlug.size() <= 128
         && data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 180
+        && (!('subjectName' in data) || (data.subjectName is string && data.subjectName.size() <= 80))
+        && (!('className' in data) || (data.className is string && data.className.size() <= 64))
         && isValidModule(data.lastModule)
         && data.percentComplete is int && data.percentComplete >= 0 && data.percentComplete <= 100
         && data.completed is bool
@@ -134,11 +175,20 @@ service cloud.firestore {
 
     function isValidBookmark(data, userId) {
       return data.keys().hasAll(['userId', 'chapterKey', 'title', 'href', 'createdAt'])
-        && data.keys().hasOnly(['userId', 'chapterKey', 'title', 'href', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId', 'chapterKey', 'title', 'href',
+          'subjectName', 'className', 'priority', 'note',
+          'createdAt', 'updatedAt'
+        ])
         && data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid && data.userId == userId
         && data.chapterKey is string && isValidId(data.chapterKey)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
         && data.href is string && data.href.size() >= 1 && data.href.size() <= 256
+        && (!('subjectName' in data) || (data.subjectName is string && data.subjectName.size() <= 80))
+        && (!('className' in data) || (data.className is string && data.className.size() <= 64))
+        && (!('priority' in data) || isValidBookmarkPriority(data.priority))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 220))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
         && data.createdAt is timestamp;
     }
 
@@ -179,10 +229,10 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin() && isValidId(shardId);
     }
 
-    // 6. Admins Directory (Strictly Locked)
+    // 6. Admins Directory (Self-read for admins; full management for verified super-admin)
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);
-      allow list, create, update, delete: if false;
+      allow list, create, update, delete: if isSuperAdmin();
     }
 
     // 7. Private User Profiles (PII Isolated to Owner Only)
@@ -204,7 +254,17 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredMedium', 'updatedAt']);
+        && (
+          // Action 1: Profile & Study Goal Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'preferredMedium', 'dailyTarget', 'focusClassSlug', 'updatedAt'
+          ]) ||
+          // Action 2: Synced Streak & Daily Activity Analytics
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'currentStreak', 'longestStreak', 'totalStudyActions',
+            'todayDate', 'todayActionsCount', 'lastActiveDate', 'recentActivityDates', 'updatedAt'
+          ])
+        );
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
 
@@ -231,7 +291,10 @@ service cloud.firestore {
           && incoming().chapterKey == existing().chapterKey
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['lastModule', 'percentComplete', 'completed', 'chapterTitle', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastModule', 'percentComplete', 'completed',
+            'chapterTitle', 'subjectName', 'className', 'updatedAt'
+          ])
           && userProfileExists(userId);
 
         allow delete: if isVerifiedUser()
@@ -263,7 +326,7 @@ service cloud.firestore {
           && userProfileExists(userId);
       }
 
-      // 7c. Bookmarks Subcollection
+      // 7c. Bookmarks Subcollection (Master Gate Enforced + Action-Scoped Priority/Note Updates)
       match /bookmarks/{bookmarkId} {
         allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
@@ -274,9 +337,25 @@ service cloud.firestore {
           && isOwner(userId)
           && isValidBookmark(incoming(), userId)
           && incoming().createdAt == request.time
+          && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
           && userProfileExists(userId);
 
-        allow update: if false;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(bookmarkId)
+          && isOwner(userId)
+          && isValidBookmark(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().chapterKey == existing().chapterKey
+          && incoming().title == existing().title
+          && incoming().href == existing().href
+          && incoming().createdAt == existing().createdAt
+          && 'updatedAt' in incoming()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'priority', 'note', 'subjectName', 'className', 'updatedAt'
+          ])
+          && userProfileExists(userId);
 
         allow delete: if isVerifiedUser()
           && isValidId(userId)

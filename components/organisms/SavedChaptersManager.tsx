@@ -10,7 +10,10 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  LogIn,
   Search,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
@@ -77,6 +80,12 @@ export function SavedChaptersManager({
 }: SavedChaptersManagerProps) {
   const isHi = medium === 'hi';
   const {
+    user,
+    authReady,
+    userDataLoaded,
+    signingIn,
+    authError,
+    signInWithGoogle,
     bookmarks,
     bookmarkPriorities,
     progressList,
@@ -155,6 +164,87 @@ export function SavedChaptersManager({
       [groupKey]: !prev[groupKey],
     }));
   };
+
+  if (!authReady || (user && !userDataLoaded)) {
+    return (
+      <div className="space-y-3" aria-busy="true" aria-label="Loading saved chapters">
+        <div className="h-10 w-56 rounded-lg bg-slate-100 dark:bg-slate-800/80 animate-pulse" />
+        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 dark:border-slate-800 dark:bg-slate-900/70 animate-pulse">
+          <div className="h-4 w-48 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-12 w-full rounded-lg bg-slate-100 dark:bg-slate-800/60" />
+          <div className="h-12 w-full rounded-lg bg-slate-100 dark:bg-slate-800/60" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <section
+        aria-label={isHi ? 'सहेजे गए अध्यायों के लिए साइन इन आवश्यक है' : 'Sign in required for Saved Chapters'}
+        className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900/75"
+      >
+        <div className="mx-auto max-w-md text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300">
+            <Bookmark className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h2 className="mt-3.5 font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+            {isHi ? 'सहेजे गए अध्यायों के लिए साइन इन करें' : 'Sign In to Access Saved Chapters'}
+          </h2>
+          <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            {isHi
+              ? 'अपने Google खाते से साइन इन करें ताकि आपके बुकमार्क, ज़रूरी प्राथमिकताएँ और पढ़े गए अध्याय हर डिवाइस पर सुरक्षित और सिंक रहें।'
+              : 'Sign in with Google to bookmark chapters, flag urgent topics, and access your saved study list securely across phone, tablet, and desktop.'}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <Cloud className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              <span>{isHi ? 'क्लाउड सिंक' : 'Cross-device sync'}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>{isHi ? 'आपके खाते में सुरक्षित' : 'Private to your account'}</span>
+            </span>
+          </div>
+
+          {authError && (
+            <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              {authError}
+            </p>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              disabled={signingIn}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500 dark:text-slate-950 dark:hover:bg-indigo-400"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {signingIn
+                  ? isHi
+                    ? 'कनेक्ट हो रहा है...'
+                    : 'Signing in...'
+                  : isHi
+                    ? 'Google से साइन इन करें'
+                    : 'Sign in with Google'}
+              </span>
+            </button>
+
+            <Link
+              href={buildExploreUrl(medium)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <span>{isHi ? 'एक्सप्लोर देखें' : 'Browse Chapters'}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-3">
