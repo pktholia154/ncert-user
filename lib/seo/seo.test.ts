@@ -655,6 +655,7 @@ test('buildSitemapShards emits permanent multi-medium + nil shards with conceptK
       ['hi', SAMPLE_HI_TAXONOMY],
     ]),
     nilClasses: [SAMPLE_NIL_CLASS],
+    updatedAt: '2026-12-07T10:00:00.000Z',
   };
 
   const bundle = buildSitemapShards(taxonomyBundle);
@@ -736,6 +737,7 @@ test('buildSitemapShards omits unpublished mediums cleanly', () => {
     publishedMediums: ['en'],
     byMedium: new Map([['en', SAMPLE_LIVE_TAXONOMY]]),
     nilClasses: [],
+    updatedAt: '2026-12-07T10:00:00.000Z',
   };
 
   const bundle = buildSitemapShards(taxonomyBundle);
@@ -797,6 +799,7 @@ test('buildSitemapShards auto-paginates classes exceeding 5,000 URLs without tru
     publishedMediums: ['en'],
     byMedium: new Map([['en', largeEnTax]]),
     nilClasses: [],
+    updatedAt: '2026-12-07T10:00:00.000Z',
   };
 
   const bundle = buildSitemapShards(taxonomyBundle, SITEMAP_SHARD_LIMIT);
@@ -903,6 +906,7 @@ test('buildSitemapShards omits unpublished module URLs and prevents cross-medium
       ['hi', hiPartial],
     ]),
     nilClasses: [],
+    updatedAt: '2026-12-07T10:00:00.000Z',
   });
 
   const enEntries = bundle.shardsById.get('en-class-6') ?? [];
