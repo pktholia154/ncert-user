@@ -13,6 +13,7 @@ import {
   isContentMedium,
   isValidMedium,
   matchesLang,
+  normalizeContentLangTag,
   resolvePublishedModules,
 } from '@/lib/i18n/languages';
 import type {
@@ -937,7 +938,9 @@ export function hydrateTaxonomyFromDocs(
     const gradeNumber = gradeMatch ? Number(gradeMatch[0]) : 6;
     const classLabel = cleanText(taxDoc.classLabel, `Class ${gradeNumber}`);
     const subjectSlug = String(taxDoc.subjectSlug ?? 'subject').toLowerCase();
-    const subjectName = cleanText(taxDoc.subjectGeneric, subjectSlug);
+    const subjectGeneric = cleanText(taxDoc.subjectGeneric, subjectSlug);
+    const subjectName = subjectGeneric;
+    const docContentLanguage = normalizeContentLangTag(taxDoc.contentLanguage);
     const docUpdatedAt =
       typeof taxDoc.updatedAt === 'string'
         ? taxDoc.updatedAt
@@ -961,6 +964,8 @@ export function hydrateTaxonomyFromDocs(
       const b = bookRaw as Record<string, unknown>;
       const bookCode = String(b.bookCode ?? bookKey).toLowerCase();
       const bookTitle = cleanText(b.bookTitle, subjectName);
+      const bookContentLanguage =
+        normalizeContentLangTag(b.contentLanguage) ?? docContentLanguage;
       const chaptersObj = (b.chapters && typeof b.chapters === 'object'
         ? b.chapters
         : {}) as Record<string, unknown>;
@@ -998,6 +1003,8 @@ export function hydrateTaxonomyFromDocs(
               : 18;
           const chUpdatedAt =
             typeof ch.updatedAt === 'string' ? ch.updatedAt : docUpdatedAt;
+          const chContentLanguage =
+            normalizeContentLangTag(ch.contentLanguage) ?? bookContentLanguage;
 
           return {
             id: chapterId,
@@ -1012,6 +1019,8 @@ export function hydrateTaxonomyFromDocs(
             availableTiers: ['foundation', 'board', 'competitive'] as QuizTierId[],
             availableModules,
             medium: docMedium,
+            contentLanguage: chContentLanguage,
+            subjectGeneric,
             classSlug,
             className: classLabel,
             subjectSlug: bookRouteSlug,
@@ -1033,6 +1042,8 @@ export function hydrateTaxonomyFromDocs(
         id: `${docMedium}_${classSlug}_${bookCode}`,
         slug: bookRouteSlug,
         medium: docMedium,
+        contentLanguage: bookContentLanguage,
+        subjectGeneric,
         bookCode,
         title: `${bookTitle} — ${subjectName}`,
         subjectName,
@@ -1682,8 +1693,20 @@ export async function getChapterFull(
       ? (chapterDoc.sourcePdf as Record<string, unknown>)
       : null;
 
+  const chapterContentLanguage =
+    normalizeContentLangTag(chapterDoc.contentLanguage) ??
+    normalizeContentLangTag(chapterDoc.language) ??
+    summary.contentLanguage;
+  const chapterSubjectGeneric = cleanText(
+    chapterDoc.subjectGeneric,
+    summary.subjectGeneric ?? summary.subjectName,
+  );
+
   const chapter: ChapterFullDTO = {
     ...summary,
+    medium: resolveDocContentMedium(chapterDoc.medium, summary.medium),
+    contentLanguage: chapterContentLanguage,
+    subjectGeneric: chapterSubjectGeneric,
     conceptKey:
       typeof chapterDoc.conceptKey === 'string' && chapterDoc.conceptKey.trim()
         ? chapterDoc.conceptKey.trim()
@@ -1713,7 +1736,7 @@ export async function getChapterFull(
       name: cleanText(eeat.reviewerName, 'Academic Review Board'),
       authorName: typeof eeat.authorName === 'string' ? cleanText(eeat.authorName) : undefined,
       credentials: `${cleanText(chapterDoc.board, 'CBSE')} Curriculum Reviewer`,
-      institution: `NCERT+ Editorial Panel (${summary.bookTitle})`,
+      institution: `NCERT/CBSE Editorial Panel (${summary.bookTitle})`,
       verifiedDate:
         typeof eeat.contentUpdatedAt === 'string'
           ? eeat.contentUpdatedAt
@@ -1847,13 +1870,38 @@ export interface AppNavContext {
   primaryBook: { classSlug: string; slug: string; label: string; medium: ContentMedium } | null;
   featuredQuizHref: string | null;
   footerLinks: Array<{ href: string; label: string }>;
+  footerClasses: Array<{
+    slug: string;
+    name: string;
+    href: string;
+    bookCount: number;
+    chapterCount: number;
+  }>;
+  footerBooks: Array<{
+    href: string;
+    label: string;
+    className: string;
+    subjectName: string;
+  }>;
+  footerMediums: Array<{
+    code: MediumId;
+    href: string;
+    label: string;
+    nativeLabel: string;
+  }>;
+  stats: {
+    classes: number;
+    books: number;
+    chapters: number;
+    quizzes: number;
+  };
   availableMediums: MediumId[];
   hasHindiContent: boolean;
 }
 
 /**
- * Derives header, mobile bar, and footer links strictly from cached taxonomy + catalog manifest
- * so zero hardcoded slugs, zero duplicate `nil` URLs, and zero broken 404 links appear in chrome.
+ * Derives header, mobile bar, and structured SEO footer links strictly from cached taxonomy +
+ * catalog manifest so zero hardcoded slugs, zero duplicate `nil` URLs, and zero broken 404 links appear.
  */
 export async function buildAppNavContext(
   taxonomy: TaxonomyDTO,
@@ -1866,6 +1914,42 @@ export async function buildAppNavContext(
   const manifest = await getCatalogManifest();
   const availableMediums = manifest.availableMediums;
   const hasHindiContent = availableMediums.includes('hi');
+
+  const footerMediums = availableMediums.map((m) => ({
+    code: m,
+    href: buildHomeUrl(m),
+    label: getLanguageMeta(m).mediumLabel,
+    nativeLabel: getLanguageMeta(m).nativeLabel,
+  }));
+
+  const footerClasses = taxonomy.classes.map((cls) => ({
+    slug: cls.slug,
+    name: cls.name,
+    href: buildClassUrl(cls.slug, medium),
+    bookCount: cls.bookCount,
+    chapterCount: cls.chapterCount,
+  }));
+
+  // Curate balanced cross-class textbook links (up to 8 canonical book hubs) for shallow crawl depth
+  const footerBooks: AppNavContext['footerBooks'] = [];
+  const seenBookHrefs = new Set<string>();
+  const classesDesc = [...taxonomy.classes].sort((a, b) => b.gradeNumber - a.gradeNumber);
+  for (let round = 0; round < 3 && footerBooks.length < 8; round++) {
+    for (const cls of classesDesc) {
+      const book = cls.books[round];
+      if (!book) continue;
+      const href = buildBookUrl(cls.slug, book.slug, book.medium);
+      if (seenBookHrefs.has(href)) continue;
+      seenBookHrefs.add(href);
+      footerBooks.push({
+        href,
+        label: `${cls.name} ${book.subjectName}`,
+        className: cls.name,
+        subjectName: book.subjectName,
+      });
+      if (footerBooks.length >= 8) break;
+    }
+  }
 
   const footerLinks: Array<{ href: string; label: string }> = availableMediums.map((m) => ({
     href: buildHomeUrl(m),
@@ -1904,6 +1988,10 @@ export async function buildAppNavContext(
           )
         : null,
     footerLinks,
+    footerClasses,
+    footerBooks,
+    footerMediums,
+    stats: taxonomy.stats,
     availableMediums,
     hasHindiContent,
   };

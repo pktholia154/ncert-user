@@ -23,6 +23,7 @@ import { SavedChaptersManager } from '@/components/organisms/SavedChaptersManage
 import { StudentProfileDashboard } from '@/components/organisms/StudentProfileDashboard';
 import { ClientIslandBoundary } from '@/components/atoms/ClientIslandBoundary';
 import { GeneratedEmblem } from '@/components/atoms/GeneratedEmblem';
+import { HtmlLangSync } from '@/components/atoms/HtmlLangSync';
 import { JsonLdScript } from '@/components/atoms/JsonLdScript';
 import { Breadcrumbs } from '@/components/molecules/Breadcrumbs';
 import { ChapterRow } from '@/components/molecules/ChapterRow';
@@ -38,7 +39,9 @@ import {
   buildHomeUrl,
   buildProfileUrl,
   buildSavedUrl,
+  getContentLocaleMeta,
   getLanguageMeta,
+  resolveContentHtmlLang,
   resolvePublishedModules,
   type CanonicalModuleSlug,
   type MediumId,
@@ -191,6 +194,7 @@ export async function renderExploreView(medium: MediumId) {
   return (
     <>
       <JsonLdScript id="explore-jsonld" data={jsonLd} />
+      <HtmlLangSync lang={taxonomy.medium} dir={getLanguageMeta(medium).dir} />
       <AppShell medium={medium} navContext={navContext} pageContext={pageContext}>
         <div
           lang={taxonomy.locale}
@@ -410,6 +414,7 @@ export async function renderClassView(medium: MediumId, classSlug: string) {
   return (
     <>
       <JsonLdScript id="class-jsonld" data={jsonLd} />
+      <HtmlLangSync lang={taxonomy.medium} dir={getLanguageMeta(medium).dir} />
       <AppShell medium={medium} navContext={navContext} pageContext={pageContext}>
         <div
           lang={taxonomy.locale}
@@ -511,6 +516,8 @@ export async function generateBookMetadata(
   });
   const languages = buildHreflangAlternatesFromMap(alternatePaths);
   const alternateLocale = buildOgAlternateLocales(alternatePaths, medium);
+  const bookHtmlLang = resolveContentHtmlLang(book);
+  const bookLangMeta = getContentLocaleMeta(bookHtmlLang);
 
   return {
     title,
@@ -519,11 +526,14 @@ export async function generateBookMetadata(
       canonical: canonicalUrl,
       ...(Object.keys(languages).length > 0 ? { languages } : {}),
     },
+    other: {
+      'content-language': bookLangMeta.htmlLang,
+    },
     openGraph: {
       title: fullTitle,
       description,
       url: canonicalUrl,
-      locale: formatOgLocale(taxonomy.locale),
+      locale: bookLangMeta.ogLocale,
       ...(alternateLocale.length > 0 ? { alternateLocale } : {}),
       type: 'website',
       images: [{ url: ogImageUrl, width: 1200, height: 630, alt: fullTitle }],
@@ -569,9 +579,12 @@ export async function renderBookView(
     { name: book.title, href: canonicalBookPath },
   ];
 
+  const bookHtmlLang = resolveContentHtmlLang(book);
+  const bookLangMeta = getContentLocaleMeta(bookHtmlLang);
+
   const jsonLd = buildBookJsonLd(
     medium,
-    taxonomy.locale,
+    bookLangMeta.locale,
     classItem,
     book,
     breadcrumbs,
@@ -589,10 +602,11 @@ export async function renderBookView(
   return (
     <>
       <JsonLdScript id="book-jsonld" data={jsonLd} />
+      <HtmlLangSync lang={bookLangMeta.htmlLang} dir={bookLangMeta.dir} />
       <AppShell medium={medium} navContext={navContext} pageContext={pageContext}>
         <div
-          lang={taxonomy.locale}
-          dir={getLanguageMeta(medium).dir}
+          lang={bookLangMeta.htmlLang}
+          dir={bookLangMeta.dir}
           className="mx-auto max-w-6xl px-3 sm:px-5 pt-3 sm:pt-5 pb-6 sm:pb-10"
         >
         <Breadcrumbs
@@ -729,6 +743,8 @@ export async function generateModuleMetadata(
   const alternateLocale = buildOgAlternateLocales(alternatePaths, medium);
   const isoModified = normalizeSchemaDate(chapter.updatedAt);
   const isoPublished = normalizeSchemaDate(chapter.reviewer.verifiedDate || chapter.updatedAt);
+  const chapterHtmlLang = resolveContentHtmlLang(chapter);
+  const chapterLangMeta = getContentLocaleMeta(chapterHtmlLang);
 
   return {
     title,
@@ -737,11 +753,14 @@ export async function generateModuleMetadata(
       canonical: canonicalUrl,
       ...(Object.keys(languages).length > 0 ? { languages } : {}),
     },
+    other: {
+      'content-language': chapterLangMeta.htmlLang,
+    },
     openGraph: {
       title: fullTitle,
       description,
       url: canonicalUrl,
-      locale: formatOgLocale(taxonomy.locale),
+      locale: chapterLangMeta.ogLocale,
       ...(alternateLocale.length > 0 ? { alternateLocale } : {}),
       type: 'article',
       ...(isoPublished ? { publishedTime: isoPublished } : {}),
@@ -825,9 +844,12 @@ export async function renderModuleView(
     },
   ];
 
+  const chapterHtmlLang = resolveContentHtmlLang(chapter);
+  const chapterLangMeta = getContentLocaleMeta(chapterHtmlLang);
+
   const jsonLd = buildModuleJsonLd(
     chapter,
-    taxonomy.locale,
+    chapterLangMeta.locale,
     moduleSlug,
     breadcrumbs,
     navContext.availableMediums,
@@ -859,6 +881,7 @@ export async function renderModuleView(
   return (
     <>
       <JsonLdScript id="module-jsonld" data={jsonLd} />
+      <HtmlLangSync lang={chapterLangMeta.htmlLang} dir={chapterLangMeta.dir} />
       <AppShell medium={medium} navContext={navContext} pageContext={pageContext}>
         <ClientIslandBoundary>
           <ModuleStickyTabs
@@ -876,8 +899,8 @@ export async function renderModuleView(
         </ClientIslandBoundary>
 
         <div
-          lang={taxonomy.locale}
-          dir={getLanguageMeta(medium).dir}
+          lang={chapterLangMeta.htmlLang}
+          dir={chapterLangMeta.dir}
           className="mx-auto max-w-6xl px-2 sm:px-5 pt-2 sm:pt-5 pb-6 sm:pb-10"
         >
         <Breadcrumbs

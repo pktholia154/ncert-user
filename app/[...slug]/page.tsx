@@ -150,6 +150,9 @@ export default async function CurriculumCatchAllPage({
   // 4. Legacy 3-segment chapter root (`/class-10/math/chapter-1` -> `.../overview`)
   if (rest.length === 3) {
     const [classSlug, subjectSlug, chapterSlug] = rest;
+    if (!/^class-\d+$/.test(classSlug)) {
+      notFound();
+    }
     permanentRedirect(buildChapterUrl(classSlug, subjectSlug, chapterSlug, 'overview', medium));
   }
 

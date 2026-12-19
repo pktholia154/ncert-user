@@ -10,6 +10,16 @@
           "enum": ["en", "hi", "ta", "te", "kn", "ml", "mr", "gu", "bn", "pa", "ur", "or", "as", "nil"],
           "maxLength": 10
         },
+        "contentLanguage": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Explicit BCP-47 content language tag synced from Firestore (e.g. 'en', 'hi', 'sa', 'ur') for SEO html lang/inLanguage resolution."
+        },
+        "subjectGeneric": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Generic subject label (e.g. 'English', 'Hindi', 'Sanskrit', 'Science') used to infer content language when medium is 'nil'."
+        },
         "label": {
           "type": "string",
           "maxLength": 64
@@ -40,6 +50,16 @@
           "type": "string",
           "enum": ["en", "hi", "ta", "te", "kn", "ml", "mr", "gu", "bn", "pa", "ur", "or", "as", "nil"],
           "maxLength": 10
+        },
+        "contentLanguage": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Explicit BCP-47 language code of the chapter prose (e.g. 'en', 'hi', 'sa', 'ur')."
+        },
+        "subjectGeneric": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Canonical subject name synced from Firestore for fallback language inference on 'nil' subjects."
         },
         "classSlug": {
           "type": "string",

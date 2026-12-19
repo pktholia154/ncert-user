@@ -120,8 +120,8 @@ export function PWAInstallProvider({ children }: { children: React.ReactNode }) 
         installer.openInApp();
         showToast(
           isHindi
-            ? 'इंस्टॉल किया गया ऐप खुल रहा है… यदि यह ब्राउज़र में रहे, तो होम स्क्रीन पर NCERT+ आइकन टैप करें।'
-            : 'Opening NCERT+ Studio… If it stayed in browser, tap the app icon on your Home Screen.',
+            ? 'इंस्टॉल किया गया ऐप खुल रहा है… यदि यह ब्राउज़र में रहे, तो होम स्क्रीन पर NCERT-ED आइकन टैप करें।'
+            : 'Opening NCERT/CBSE… If it stayed in browser, tap the NCERT-ED icon on your Home Screen.',
         );
       }
     },

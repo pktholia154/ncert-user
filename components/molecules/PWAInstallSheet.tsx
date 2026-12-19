@@ -66,9 +66,9 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
       ? `${recommendedBrowser} में खोलकर इंस्टॉल करें`
       : `Open in ${recommendedBrowser} to Install`;
   } else if (isManualBrowser) {
-    title = isHi ? 'NCERT+ ऐप इंस्टॉल करें' : 'Install NCERT+ Studio';
+    title = isHi ? 'NCERT/CBSE ऐप इंस्टॉल करें' : 'Install NCERT/CBSE';
   } else if (isMacSafari) {
-    title = isHi ? 'Mac Dock में जोड़ें' : 'Add NCERT+ to Mac Dock';
+    title = isHi ? 'Mac Dock में जोड़ें' : 'Add NCERT/CBSE to Mac Dock';
   } else if (isIOSFirefox) {
     title = isHi ? 'Safari में खोलकर इंस्टॉल करें' : 'Open in Safari to Install';
   } else if (env.isIPad) {
@@ -212,7 +212,7 @@ export function PWAInstallSheet({ medium = 'en' }: PWAInstallSheetProps) {
                           <strong className="font-semibold text-slate-900 dark:text-white">
                             Add to Home screen
                           </strong>{' '}
-                          to launch NCERT+ Studio in standalone mode.
+                          to launch NCERT/CBSE in standalone mode.
                         </>
                       )}
                     </span>

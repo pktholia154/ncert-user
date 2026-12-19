@@ -16,6 +16,8 @@ import {
   buildClassJsonLd,
   buildBookJsonLd,
   buildModuleJsonLd,
+  SITE_NAME,
+  SITE_LOGO_PATH,
 } from './structured-data';
 import { buildIndexNowPayload } from './indexnow';
 import {
@@ -27,6 +29,9 @@ import {
   buildChapterUrl,
   deriveConceptKey,
   resolveLanguageSwitchTarget,
+  inferFromSubject,
+  resolveContentHtmlLang,
+  getContentLocaleMeta,
   type SwitcherCatalogView,
 } from '../i18n/languages';
 import {
@@ -460,9 +465,11 @@ test('buildHomeJsonLd, buildClassJsonLd, buildBookJsonLd, and buildModuleJsonLd 
 
   const org = homeGraph['@graph'].find((n) => n['@type'] === 'Organization') as Record<string, unknown>;
   assert.ok(org);
+  assert.equal(org.name, SITE_NAME);
+  assert.equal(org.name, 'NCERT/CBSE');
   assert.equal(org.alternateName, 'NCERT-ED');
   const logo = org.logo as Record<string, unknown>;
-  assert.equal(logo.url, 'https://ncert-ed.com/pwa-512x512.png');
+  assert.equal(logo.url, `https://ncert-ed.com${SITE_LOGO_PATH}`);
   assert.equal(logo.width, 512);
   assert.equal(logo.height, 512);
 
@@ -502,7 +509,7 @@ test('buildHomeJsonLd, buildClassJsonLd, buildBookJsonLd, and buildModuleJsonLd 
       name: 'Manu Bala',
       authorName: 'Pardeep Tholia',
       credentials: 'CBSE Curriculum Reviewer',
-      institution: 'NCERT+ Editorial Panel',
+      institution: 'NCERT/CBSE Editorial Panel',
       verifiedDate: '2026-12-02T12:39:44.267Z',
       reviewNote: 'Verified against official NCERT Curiosity textbook.',
     },
@@ -942,3 +949,67 @@ test('buildIndexNowPayload validates key, canonicalizes site paths, and drops fo
     'https://ncert-ed.com/hi/class-6/vigyan',
   ]);
 });
+
+test('inferFromSubject, resolveContentHtmlLang, and getContentLocaleMeta resolve nil language subjects accurately', () => {
+  assert.equal(inferFromSubject('English'), 'en');
+  assert.equal(inferFromSubject('Hindi'), 'hi');
+  assert.equal(inferFromSubject('hindi-malhar'), 'hi');
+  assert.equal(inferFromSubject('Sanskrit'), 'sa');
+  assert.equal(inferFromSubject('Deepakam Sanskrit'), 'sa');
+  assert.equal(inferFromSubject('Urdu'), 'ur');
+  assert.equal(inferFromSubject('Tamil'), 'ta');
+  assert.equal(inferFromSubject('Unknown Subject'), 'en');
+
+  // Explicit contentLanguage wins over everything
+  assert.equal(
+    resolveContentHtmlLang({
+      contentLanguage: 'sa',
+      medium: 'nil',
+      subjectGeneric: 'Hindi',
+    }),
+    'sa',
+  );
+  // Non-nil medium is preserved when contentLanguage is absent
+  assert.equal(
+    resolveContentHtmlLang({
+      medium: 'hi',
+      subjectGeneric: 'Science',
+    }),
+    'hi',
+  );
+  // nil medium infers from subjectGeneric -> subjectName -> subjectSlug
+  assert.equal(
+    resolveContentHtmlLang({
+      medium: 'nil',
+      subjectGeneric: 'English',
+    }),
+    'en',
+  );
+  assert.equal(
+    resolveContentHtmlLang({
+      medium: 'nil',
+      subjectSlug: 'hindi-malhar',
+    }),
+    'hi',
+  );
+  assert.equal(
+    resolveContentHtmlLang({
+      medium: 'nil',
+      subjectGeneric: 'Sanskrit',
+    }),
+    'sa',
+  );
+
+  const saMeta = getContentLocaleMeta('sa');
+  assert.equal(saMeta.htmlLang, 'sa');
+  assert.equal(saMeta.locale, 'sa-IN');
+  assert.equal(saMeta.ogLocale, 'sa_IN');
+  assert.equal(saMeta.dir, 'ltr');
+
+  const urMeta = getContentLocaleMeta('ur');
+  assert.equal(urMeta.htmlLang, 'ur');
+  assert.equal(urMeta.locale, 'ur-IN');
+  assert.equal(urMeta.ogLocale, 'ur_IN');
+  assert.equal(urMeta.dir, 'rtl');
+});
+

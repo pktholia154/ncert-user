@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     searchParams.get('subtitle') ||
     'Structured CBSE & NCERT revision notes, step-by-step solutions, and tiered MCQ practice.'
   ).trim();
-  const rawBadge = (searchParams.get('badge') || 'NCERT+ Curriculum Library · Classes 6–12').trim();
+  const rawBadge = (searchParams.get('badge') || `${SITE_NAME} Curriculum Library · Classes 6–12`).trim();
 
   const title = rawTitle.slice(0, 92);
   const subtitle = rawSubtitle.slice(0, 140);
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
                 width: '48px',
                 height: '48px',
                 borderRadius: '12px',
-                background: '#6366f1',
+                background: '#16a34a',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
                 color: '#ffffff',
               }}
             >
-              N+
+              ✓
             </div>
             <div style={{ fontSize: '28px', fontWeight: 700, letterSpacing: '-0.02em' }}>
               {SITE_NAME}

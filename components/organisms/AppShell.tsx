@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -32,6 +33,8 @@ import {
   type PageLanguageContext,
 } from '@/lib/i18n/languages';
 import type { AppNavContext } from '@/lib/data/firestore-reader';
+import { SiteFooter } from '@/components/organisms/SiteFooter';
+import { SITE_BRAND_MARK, SITE_LOGO_PATH, SITE_NAME } from '@/lib/seo/structured-data';
 
 interface AppShellProps {
   medium?: MediumId;
@@ -112,7 +115,6 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
     },
   ] as const;
 
-  const footerLinks = navContext?.footerLinks ?? [{ href: '/', label: 'English Medium' }];
   const savedCount = bookmarks.length;
 
   return (
@@ -123,14 +125,23 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
         className="sticky top-0 z-40 safe-top-header border-b border-slate-200/90 bg-white dark:border-slate-800/90 dark:bg-[#0B1120]"
       >
         <div className="mx-auto flex h-12 sm:h-13 max-w-6xl items-center justify-between gap-1.5 sm:gap-4 px-2.5 sm:px-5">
-          {/* Zone 1: Single-element Brand Wordmark */}
+          {/* Zone 1: Brand Logo & Single-line Wordmark */}
           <Link
             href={homeHref}
             prefetch={false}
             onClick={handleHomeClick}
-            className="font-display text-[15px] sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 font-display text-[15px] sm:text-base lg:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
           >
-            NCERT-ED
+            <Image
+              src={SITE_LOGO_PATH}
+              alt={`${SITE_NAME} (${SITE_BRAND_MARK})`}
+              width={32}
+              height={32}
+              priority
+              referrerPolicy="no-referrer"
+              className="h-7 w-7 sm:h-8 sm:w-8 rounded-md object-contain shrink-0"
+            />
+            <span>{SITE_NAME}</span>
           </Link>
 
           {/* Zone 2: Exactly 4 Primary Pages (Home, Explore, Saved, Profile) */}
@@ -233,43 +244,12 @@ export function AppShell({ medium = 'en', navContext, pageContext, children }: A
       </header>
 
       {/* Main Content */}
-      <main id="main-content" className="flex-1 pb-20 md:pb-8">
+      <main id="main-content" className="flex-1 pb-6 md:pb-10">
         {children}
       </main>
 
-      {/* Editorial Footer */}
-      <footer
-        data-nosnippet="true"
-        className="hidden md:block border-t border-slate-200 bg-slate-50/70 dark:border-slate-800/80 dark:bg-slate-950/60"
-      >
-        <div className="mx-auto max-w-6xl px-5 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
-          <div>
-            <p className="font-display font-semibold text-slate-900 dark:text-slate-100">
-              NCERT-ED
-            </p>
-            <p className="mt-0.5">
-              Structured NCERT curriculum notes, textbook solutions, and MCQ drills for Classes 6–12.
-            </p>
-          </div>
-          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
-            <Link href={exploreHref} className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              {isHi ? 'सभी अध्याय' : 'Explore Chapters'}
-            </Link>
-            {footerLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="hover:text-indigo-700 dark:hover:text-indigo-300"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <a href="/sitemap.xml" className="hover:text-indigo-700 dark:hover:text-indigo-300">
-              XML Sitemap
-            </a>
-          </nav>
-        </div>
-      </footer>
+      {/* Responsive SEO-Friendly Editorial Footer */}
+      <SiteFooter medium={effectiveLang} navContext={navContext} />
 
       {/* Ergonomic Mobile Bottom Navigation Bar (4 primary tabs: Home, Explore, Saved, Profile) */}
       <nav

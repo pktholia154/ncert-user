@@ -113,9 +113,9 @@ export function HomeSearchToolbar({ medium, searchIndex }: HomeSearchToolbarProp
   const showAnimatedPlaceholder = query.length === 0;
 
   return (
-    <div className="flex flex-col gap-2 sm:gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="w-full flex flex-col gap-2 sm:gap-3 lg:flex-row lg:items-center lg:justify-between">
       {/* Unified Chapter & Topic Search Bar */}
-      <div className="relative flex-1 max-w-2xl">
+      <div className="relative w-full flex-1">
         <label htmlFor="curriculum-search" className="sr-only">
           Search NCERT Solutions, Notes, Books, Question Bank, Quiz, Previous Papers (PYQ), and Exemplars
         </label>

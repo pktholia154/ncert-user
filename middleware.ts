@@ -97,6 +97,7 @@ export function middleware(request: NextRequest) {
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/api/') ||
+    pathname.startsWith('/assets/') ||
     pathname.startsWith('/.well-known/') ||
     pathname === '/og' ||
     pathname === '/sitemap.xml' ||
@@ -183,6 +184,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|favicon.svg|manifest.webmanifest|sw.js|apple-touch-icon.png|pwa-).*)',
+    '/((?!_next/static|_next/image|assets/|favicon.ico|favicon.svg|manifest.webmanifest|sw.js|apple-touch-icon.png|pwa-).*)',
   ],
 };

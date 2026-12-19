@@ -1,7 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { PWAInstallProvider } from '@/components/providers/PWAInstallProvider';
 import { StudyAppProvider } from '@/components/providers/StudyAppProvider';
-import { buildOgImageUrl, getSiteBaseUrl, SITE_NAME } from '@/lib/seo/structured-data';
+import {
+  buildOgImageUrl,
+  getSiteBaseUrl,
+  SITE_BRAND_MARK,
+  SITE_LOGO_PATH,
+  SITE_NAME,
+} from '@/lib/seo/structured-data';
 import './globals.css';
 
 const GOOGLE_FONTS_STYLESHEET =
@@ -17,13 +23,13 @@ export const viewport: Viewport = {
   ],
 };
 
-const DEFAULT_OG_TITLE = `${SITE_NAME} — NCERT Notes, Solutions & MCQ Quizzes`;
+const DEFAULT_OG_TITLE = `${SITE_NAME} — Solutions, Notes, Books & MCQ Quizzes`;
 const DEFAULT_OG_DESCRIPTION =
-  'Study official NCERT textbooks with structured revision notes, KaTeX formulas, step-by-step NCERT solutions, and tiered MCQ quizzes.';
+  'Study official NCERT/CBSE textbooks with structured revision notes, KaTeX formulas, step-by-step NCERT solutions, important questions, and tiered MCQ quizzes.';
 const DEFAULT_OG_IMAGE = buildOgImageUrl({
   title: DEFAULT_OG_TITLE,
   subtitle: DEFAULT_OG_DESCRIPTION,
-  badge: 'NCERT+ Curriculum Library',
+  badge: `${SITE_NAME} Curriculum Library`,
 });
 
 export const metadata: Metadata = {
@@ -32,14 +38,17 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'NCERT-ED',
+    title: SITE_BRAND_MARK,
   },
   icons: {
     icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: SITE_LOGO_PATH, sizes: '500x500', type: 'image/png' },
       { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
     ],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [
+      { url: SITE_LOGO_PATH, sizes: '500x500', type: 'image/png' },
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
   },
   title: {
     default: DEFAULT_OG_TITLE,
@@ -69,6 +78,13 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
 };
 

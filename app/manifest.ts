@@ -1,5 +1,9 @@
 import type { MetadataRoute } from 'next';
-import { getSiteBaseUrl, SITE_NAME } from '@/lib/seo/structured-data';
+import {
+  getSiteBaseUrl,
+  SITE_BRAND_MARK,
+  SITE_NAME,
+} from '@/lib/seo/structured-data';
 
 type ExtendedManifest = MetadataRoute.Manifest & {
   launch_handler?: {
@@ -13,9 +17,9 @@ export default function manifest(): ExtendedManifest {
   return {
     id: '/',
     name: SITE_NAME,
-    short_name: 'NCERT-ED',
+    short_name: SITE_BRAND_MARK,
     description:
-      'Study official NCERT textbooks with structured revision notes, KaTeX formulas, step-by-step solutions, and tiered MCQ quizzes.',
+      'Study official NCERT/CBSE textbooks with structured revision notes, KaTeX formulas, step-by-step solutions, and tiered MCQ quizzes.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

@@ -1,5 +1,5 @@
-/* NCERT+ Studio Service Worker — Zero-Conflict Network-First PWA Runtime (v7) */
-const CACHE_VERSION = 'ncert-plus-pwa-v7';
+/* NCERT/CBSE Service Worker — Zero-Conflict Network-First PWA Runtime (v8) */
+const CACHE_VERSION = 'ncert-ed-pwa-v8';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 
@@ -211,7 +211,7 @@ self.addEventListener('fetch', (event) => {
           const fallbackHome = await cache.match(`${self.location.origin}/`);
           if (fallbackHome) return fallbackHome;
           return new Response(
-            '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline — NCERT+ Studio</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;background:#f8fafc;color:#0f172a;text-align:center}main{max-width:400px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px}h1{font-size:1.125rem;margin:0 0 8px}p{font-size:.875rem;color:#475569;margin:0 0 18px;line-height:1.5}a{display:inline-block;background:#4338ca;color:#fff;text-decoration:none;border-radius:8px;padding:10px 18px;font-weight:600}</style></head><body><main><h1>You are offline</h1><p>Reconnect to the internet to load new chapters. Previously visited chapters remain available offline.</p><a href="">Try Again</a></main></body></html>',
+            '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline — NCERT/CBSE</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;background:#f8fafc;color:#0f172a;text-align:center}main{max-width:400px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px}h1{font-size:1.125rem;margin:0 0 8px}p{font-size:.875rem;color:#475569;margin:0 0 18px;line-height:1.5}a{display:inline-block;background:#4338ca;color:#fff;text-decoration:none;border-radius:8px;padding:10px 18px;font-weight:600}</style></head><body><main><h1>You are offline</h1><p>Reconnect to the internet to load new chapters. Previously visited chapters remain available offline.</p><a href="">Try Again</a></main></body></html>',
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
           );
         }),

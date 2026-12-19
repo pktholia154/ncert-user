@@ -208,7 +208,7 @@ function buildHubEntriesForMedium(
             medium === 'hi'
               ? `NCERT नोट्स, हल और MCQ क्विज़ (${taxonomy.nativeLabel})`
               : `NCERT Notes, Textbook Solutions & MCQ Quizzes (${taxonomy.label})`,
-          badge: `NCERT+ · ${taxonomy.label}`,
+          badge: `NCERT/CBSE · ${taxonomy.label}`,
         }),
       },
     ],

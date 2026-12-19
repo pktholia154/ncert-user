@@ -213,6 +213,139 @@ export function getLanguageMeta(lang: MediumId): LanguageMeta {
   return LANGUAGE_META[lang] ?? LANGUAGE_META[DEFAULT_LANG];
 }
 
+const RTL_LANG_BASES = new Set(['ur', 'ar', 'fa', 'he', 'ks', 'sd']);
+
+const EXTRA_LANGUAGE_LOCALES: Record<string, string> = {
+  sa: 'sa-IN',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  es: 'es-ES',
+  ar: 'ar-SA',
+  fa: 'fa-IR',
+  ks: 'ks-IN',
+  sd: 'sd-IN',
+  ne: 'ne-IN',
+  kok: 'kok-IN',
+  mai: 'mai-IN',
+  doi: 'doi-IN',
+  bo: 'bo-IN',
+  mni: 'mni-IN',
+  sat: 'sat-IN',
+};
+
+const SUBJECT_TO_LANG_RULES: ReadonlyArray<{ pattern: RegExp; lang: string }> = [
+  { pattern: /\b(hindi|hindee)\b|हिन्दी|हिंदी/i, lang: 'hi' },
+  { pattern: /\b(sanskrit|samskrit|samskritam)\b|संस्कृत/i, lang: 'sa' },
+  { pattern: /\b(english)\b/i, lang: 'en' },
+  { pattern: /\b(urdu)\b|اردو/i, lang: 'ur' },
+  { pattern: /\b(tamil)\b|தமிழ்/i, lang: 'ta' },
+  { pattern: /\b(telugu)\b|తెలుగు/i, lang: 'te' },
+  { pattern: /\b(kannada)\b|ಕನ್ನಡ/i, lang: 'kn' },
+  { pattern: /\b(malayalam)\b|മലയാളം/i, lang: 'ml' },
+  { pattern: /\b(marathi)\b|मराठी/i, lang: 'mr' },
+  { pattern: /\b(gujarati)\b|ગુજરાતી/i, lang: 'gu' },
+  { pattern: /\b(bengali|bangla)\b|বাংলা/i, lang: 'bn' },
+  { pattern: /\b(punjabi|panjabi)\b|ਪੰਜਾਬੀ/i, lang: 'pa' },
+  { pattern: /\b(odia|oriya)\b|ଓଡ଼ିଆ/i, lang: 'or' },
+  { pattern: /\b(assamese|asamiya)\b|অসমীয়া/i, lang: 'as' },
+  { pattern: /\b(french|francais|français)\b/i, lang: 'fr' },
+  { pattern: /\b(german|deutsch)\b/i, lang: 'de' },
+  { pattern: /\b(spanish|espanol|español)\b/i, lang: 'es' },
+  { pattern: /\b(arabic)\b|العربية/i, lang: 'ar' },
+  { pattern: /\b(persian|farsi)\b|فارسی/i, lang: 'fa' },
+  { pattern: /\b(nepali)\b|नेपाली/i, lang: 'ne' },
+];
+
+/**
+ * Infers an ISO-639-1 / BCP-47 language code from a language subject's generic name or slug
+ * (used when Firestore stores `medium: 'nil'` for language-agnostic curriculum subjects).
+ */
+export function inferFromSubject(subjectGeneric?: string): string {
+  const raw = (subjectGeneric || '').trim();
+  if (!raw) return DEFAULT_LANG;
+  const normalized = raw.replace(/[-_]+/g, ' ');
+  for (const rule of SUBJECT_TO_LANG_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return rule.lang;
+    }
+  }
+  return DEFAULT_LANG;
+}
+
+/**
+ * Sanitizes an optional Firestore `contentLanguage` string (rejecting empty or `'nil'`).
+ */
+export function normalizeContentLangTag(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.toLowerCase() === NIL_MEDIUM) return undefined;
+  // Normalize BCP-47 casing: `hi-in` -> `hi-IN`, `EN` -> `en`
+  const parts = trimmed.replace(/_/g, '-').split('-').filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const base = parts[0].toLowerCase();
+  if (!/^[a-z]{2,3}$/.test(base)) return undefined;
+  if (parts.length === 1) return base;
+  const region = parts[1].length === 2 ? parts[1].toUpperCase() : parts[1];
+  return `${base}-${region}`;
+}
+
+/**
+ * Resolves the canonical HTML / SEO language tag for any chapter or textbook:
+ * `chapter.contentLanguage || (chapter.medium !== 'nil' ? chapter.medium : inferFromSubject(chapter.subjectGeneric))`
+ */
+export function resolveContentHtmlLang(entity: {
+  contentLanguage?: string;
+  medium: ContentMedium;
+  subjectGeneric?: string;
+  subjectName?: string;
+  subjectSlug?: string;
+}): string {
+  const explicit = normalizeContentLangTag(entity.contentLanguage);
+  if (explicit) return explicit;
+  if (entity.medium !== NIL_MEDIUM) return entity.medium;
+  return inferFromSubject(entity.subjectGeneric || entity.subjectName || entity.subjectSlug);
+}
+
+export interface ContentLocaleMeta {
+  htmlLang: string;
+  baseLang: string;
+  locale: string;
+  ogLocale: string;
+  dir: 'ltr' | 'rtl';
+}
+
+/**
+ * Maps a resolved `htmlLang` tag (`en`, `hi`, `sa`, `ur`, `hi-IN`, ...) into
+ * consistent HTML `lang`/`dir`, Schema.org `inLanguage`, and OpenGraph `og:locale` values.
+ */
+export function getContentLocaleMeta(rawHtmlLang: string): ContentLocaleMeta {
+  const normalized = normalizeContentLangTag(rawHtmlLang) || DEFAULT_LANG;
+  const baseLang = normalized.split('-')[0].toLowerCase();
+  const hasRegion = normalized.includes('-');
+
+  let locale: string;
+  if (hasRegion) {
+    locale = normalized;
+  } else if (isValidMedium(baseLang)) {
+    locale = LANGUAGE_META[baseLang].locale;
+  } else if (EXTRA_LANGUAGE_LOCALES[baseLang]) {
+    locale = EXTRA_LANGUAGE_LOCALES[baseLang];
+  } else {
+    locale = baseLang;
+  }
+
+  const dir: 'ltr' | 'rtl' = RTL_LANG_BASES.has(baseLang) ? 'rtl' : 'ltr';
+  const ogLocale = locale.replace(/-/g, '_');
+
+  return {
+    htmlLang: normalized,
+    baseLang,
+    locale,
+    ogLocale,
+    dir,
+  };
+}
+
 /**
  * Returns the permanent URL prefix for a given language/content medium:
  * - `'en'` and `'nil'` live at the root (`''`) — zero `/en` prefix, zero duplicate URLs.

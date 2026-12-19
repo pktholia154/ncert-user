@@ -372,6 +372,8 @@ export interface ChapterSummaryDTO {
   availableTiers: QuizTierId[];
   availableModules?: string[];
   medium: ContentMedium;
+  contentLanguage?: string;
+  subjectGeneric?: string;
   classSlug: string;
   className: string;
   subjectSlug: string;
@@ -406,6 +408,8 @@ export interface BookDTO {
   id: string;
   slug: string; // maps to [subjectSlug]
   medium: ContentMedium;
+  contentLanguage?: string;
+  subjectGeneric?: string;
   bookCode?: string;
   title: string;
   subjectName: string;

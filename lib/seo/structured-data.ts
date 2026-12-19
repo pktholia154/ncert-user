@@ -17,7 +17,9 @@ import type {
   TaxonomyDTO,
 } from '@/lib/types/curriculum';
 
-export const SITE_NAME = 'NCERT+ Studio';
+export const SITE_NAME = 'NCERT/CBSE';
+export const SITE_BRAND_MARK = 'NCERT-ED';
+export const SITE_LOGO_PATH = '/pwa-512x512.png';
 export const DEFAULT_SITE_URL = 'https://ncert-ed.com';
 
 const EPHEMERAL_ORIGIN_PATTERN =
@@ -372,16 +374,16 @@ export function buildBaseGraphNodes(
       '@type': 'Organization',
       '@id': orgId,
       name: SITE_NAME,
-      alternateName: 'NCERT-ED',
+      alternateName: SITE_BRAND_MARK,
       url: baseUrl,
       logo: {
         '@type': 'ImageObject',
         '@id': logoId,
-        url: `${baseUrl}/pwa-512x512.png`,
-        contentUrl: `${baseUrl}/pwa-512x512.png`,
+        url: `${baseUrl}${SITE_LOGO_PATH}`,
+        contentUrl: `${baseUrl}${SITE_LOGO_PATH}`,
         width: 512,
         height: 512,
-        caption: SITE_NAME,
+        caption: `${SITE_NAME} (${SITE_BRAND_MARK})`,
       },
       image: { '@id': logoId },
     },
@@ -390,7 +392,7 @@ export function buildBaseGraphNodes(
       '@id': siteId,
       url: baseUrl,
       name: SITE_NAME,
-      alternateName: 'NCERT-ED',
+      alternateName: SITE_BRAND_MARK,
       publisher: { '@id': orgId },
       inLanguage: languages.length === 1 ? languages[0] : languages,
     },
@@ -433,7 +435,7 @@ export function buildHomeJsonLd(
   const listDescription = `Complete NCERT syllabus hub for ${taxonomy.classes.length} ${taxonomy.classes.length === 1 ? 'class' : 'classes'} with ${taxonomy.stats.chapters} ${taxonomy.stats.chapters === 1 ? 'chapter' : 'chapters'}.`;
   const ogImageUrl = buildOgImageUrl({
     title: pageTitle,
-    badge: `NCERT+ · ${taxonomy.label}`,
+    badge: `${SITE_NAME} · ${taxonomy.label}`,
   });
 
   return {

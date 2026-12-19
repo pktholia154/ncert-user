@@ -323,11 +323,11 @@ export function StudentProfileDashboard({
               <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
                 {pwaState.status === 'OPEN_APP'
                   ? isHi
-                    ? 'NCERT+ ऐप इंस्टॉल है'
-                    : 'NCERT+ App Installed'
+                    ? 'NCERT/CBSE ऐप इंस्टॉल है'
+                    : 'NCERT/CBSE App Installed'
                   : isHi
                     ? 'होम स्क्रीन पर ऐप इंस्टॉल करें'
-                    : 'Install NCERT+ App'}
+                    : 'Install NCERT/CBSE App'}
               </span>
             </div>
             <PWAInstallButton medium={medium} />
@@ -982,11 +982,11 @@ export function StudentProfileDashboard({
             <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
               {pwaState.status === 'OPEN_APP'
                 ? isHi
-                  ? 'NCERT+ ऐप इंस्टॉल है'
-                  : 'NCERT+ App Installed'
+                  ? 'NCERT/CBSE ऐप इंस्टॉल है'
+                  : 'NCERT/CBSE App Installed'
                 : isHi
                   ? 'होम स्क्रीन पर ऐप इंस्टॉल करें'
-                  : 'Install NCERT+ App'}
+                  : 'Install NCERT/CBSE App'}
             </span>
           </div>
           <PWAInstallButton medium={medium} />

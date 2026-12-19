@@ -97,11 +97,11 @@ export function StudyProgressHub({ medium }: { medium: MediumId }) {
                 <h2 className="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                   {pwaState.status === 'OPEN_APP'
                     ? isHi
-                      ? 'NCERT+ ऐप आपके डिवाइस पर इंस्टॉल है'
-                      : 'NCERT+ Studio Is Installed on This Device'
+                      ? 'NCERT/CBSE ऐप आपके डिवाइस पर इंस्टॉल है'
+                      : 'NCERT/CBSE Is Installed on This Device'
                     : isHi
-                      ? 'होम स्क्रीन पर NCERT+ ऐप इंस्टॉल करें'
-                      : 'Install NCERT+ Studio on Your Home Screen'}
+                      ? 'होम स्क्रीन पर NCERT/CBSE ऐप इंस्टॉल करें'
+                      : 'Install NCERT/CBSE on Your Home Screen'}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                   {pwaState.status === 'OPEN_APP'
