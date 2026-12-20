@@ -11,21 +11,27 @@ export async function register() {
   const timer = setTimeout(() => {
     void (async () => {
       try {
-        const [{ getAllSitemapTaxonomyData, getCatalogManifest }, { collectPrewarmPaths, prewarmUrls }] =
-          await Promise.all([
-            import('@/lib/data/firestore-reader'),
-            import('@/lib/seo/prewarm'),
-          ]);
+        const [
+          { getAllSitemapTaxonomyData, getCatalogManifest },
+          { collectPrewarmPaths, collectSitemapShardPaths, prewarmUrls },
+        ] = await Promise.all([
+          import('@/lib/data/firestore-reader'),
+          import('@/lib/seo/prewarm'),
+        ]);
 
         // 1. Warm server data caches immediately
         await Promise.allSettled([getAllSitemapTaxonomyData(), getCatalogManifest()]);
 
-        // 2. Warm top canonical routes against the local server instance (bounded, non-blocking)
-        const paths = await collectPrewarmPaths(60);
+        // 2. Warm sitemap index, all sitemap shards, and top canonical routes against the local server instance
+        const [shardPaths, paths] = await Promise.all([
+          collectSitemapShardPaths(),
+          collectPrewarmPaths(60),
+        ]);
         const port = Number(process.env.PORT) || 3000;
         const localBase = `http://127.0.0.1:${port}`;
-        if (paths.length > 0) {
-          await prewarmUrls(['/sitemap.xml', ...paths], {
+        const targets = ['/sitemap.xml', ...shardPaths, ...paths];
+        if (targets.length > 0) {
+          await prewarmUrls(targets, {
             baseUrl: localBase,
             allowLocalLoopback: true,
             concurrency: 3,

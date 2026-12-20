@@ -540,3 +540,54 @@ export function renderSitemapUrlsetXml(entries: SitemapUrlEntry[]): string {
 ${urlsXml}
 </urlset>`;
 }
+
+/**
+ * Shared edge-resilient response headers for `/sitemap.xml` and `/sitemaps/[shard].xml`.
+ * Includes `stale-if-error=604800` on BOTH `Cache-Control` AND `CDN-Cache-Control` so
+ * Fastly / Firebase Hosting CDN continues serving the last valid 200 XML to Googlebot
+ * during rolling deploys, cold starts, or transient upstream blips.
+ */
+export const SITEMAP_XML_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Type': 'application/xml; charset=utf-8',
+  'X-Robots-Tag': 'noindex, follow',
+  'Cache-Control':
+    'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800',
+  'CDN-Cache-Control':
+    'public, max-age=3600, stale-while-revalidate=86400, stale-if-error=604800',
+  'Cache-Tag': 'sitemaps,taxonomy',
+};
+
+let lastKnownGoodSitemapBundle: BuiltSitemapBundle | null = null;
+
+/**
+ * Resets the module-level sitemap LKG cache (used in unit tests).
+ */
+export function resetLastKnownGoodSitemapBundle(): void {
+  lastKnownGoodSitemapBundle = null;
+}
+
+/**
+ * Loads and builds the full sharded sitemap bundle, caching the most recent
+ * non-empty result in process memory and falling back to it if an upstream
+ * fetch transiently fails or returns empty.
+ */
+export async function resolveSitemapBundleWithFallback(
+  loader: () => Promise<SitemapTaxonomyBundle>,
+): Promise<BuiltSitemapBundle | null> {
+  try {
+    const bundle = await loader();
+    const built = buildSitemapShards(bundle);
+    if (built.manifest.length > 0) {
+      lastKnownGoodSitemapBundle = built;
+      return built;
+    }
+  } catch (err) {
+    console.warn(
+      '[sitemap] Live sitemap build failed; checking last-known-good fallback:',
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  return lastKnownGoodSitemapBundle;
+}
+

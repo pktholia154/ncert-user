@@ -4,6 +4,7 @@ import { clearFirestoreMemoryCache } from '@/lib/data/firestore-reader';
 import { submitIndexNowUrls } from '@/lib/seo/indexnow';
 import {
   checkAdminActionRateLimit,
+  collectSitemapShardPaths,
   prewarmUrls,
   resolveSafePrewarmOrigin,
   verifyAdminFirebaseToken,
@@ -94,8 +95,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Always prewarm purged pages + core hubs BEFORE pinging IndexNow so first crawler hit is warm
-  const prewarmTargets = ['/', '/explore', '/sitemap.xml', ...purgedPaths];
+  // Always prewarm sitemap index, shards, core hubs, and purged pages BEFORE pinging IndexNow
+  const shardPaths = body.skipPrewarm === true ? [] : await collectSitemapShardPaths();
+  const prewarmTargets = ['/', '/explore', '/sitemap.xml', ...shardPaths, ...purgedPaths];
   const prewarm =
     body.skipPrewarm === true
       ? { skipped: true }

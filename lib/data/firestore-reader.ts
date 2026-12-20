@@ -216,9 +216,14 @@ export function unwrapFsNestedHeaders(raw: unknown): string[] {
 export const CONTENT_REVALIDATE_SECONDS = 3600;
 
 const MAX_OUTBOUND_FIRESTORE_CONCURRENCY = 6;
-const MAX_FIRESTORE_ATTEMPTS = 4;
+const BUILD_FIRESTORE_ATTEMPTS = 4;
+const RUNTIME_FIRESTORE_ATTEMPTS = 3;
+const BUILD_FIRESTORE_TIMEOUT_MS = 18_000;
+const RUNTIME_FIRESTORE_TIMEOUT_MS = 8_000;
 const BUILD_MEMORY_TTL_MS = 120_000;
-const RUNTIME_MEMORY_TTL_MS = 15_000;
+const RUNTIME_MEMORY_TTL_MS = 30_000;
+const STALE_IF_ERROR_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7-day LKG fallback on transient upstream errors
+const STALE_RETRY_BACKOFF_MS = 10_000;
 
 export class FirestoreTransientError extends Error {
   public readonly status?: number;
@@ -235,6 +240,7 @@ export class FirestoreTransientError extends Error {
 interface MemoryCacheEntry {
   value: unknown;
   expiresAt: number;
+  staleUntil: number;
 }
 
 const firestoreMemoryCache = new Map<string, MemoryCacheEntry>();
@@ -243,18 +249,32 @@ const inFlightFirestoreRequests = new Map<string, Promise<unknown>>();
 let activeOutboundCount = 0;
 const outboundWaitQueue: Array<() => void> = [];
 
+function isBuildPhase(): boolean {
+  return process.env.NEXT_PHASE === 'phase-production-build';
+}
+
 function getMemoryTtlMs(): number {
-  return process.env.NEXT_PHASE === 'phase-production-build'
-    ? BUILD_MEMORY_TTL_MS
-    : RUNTIME_MEMORY_TTL_MS;
+  return isBuildPhase() ? BUILD_MEMORY_TTL_MS : RUNTIME_MEMORY_TTL_MS;
+}
+
+function getDefaultFirestoreTimeoutMs(): number {
+  return isBuildPhase() ? BUILD_FIRESTORE_TIMEOUT_MS : RUNTIME_FIRESTORE_TIMEOUT_MS;
+}
+
+function getMaxFirestoreAttempts(): number {
+  return isBuildPhase() ? BUILD_FIRESTORE_ATTEMPTS : RUNTIME_FIRESTORE_ATTEMPTS;
 }
 
 /**
- * Clears the short-lived process memory cache (called automatically by `/api/revalidate`
- * so on-demand revalidation fetches fresh Firestore records immediately).
+ * Marks the process memory cache stale (called automatically by `/api/revalidate`
+ * so on-demand revalidation fetches fresh Firestore records immediately) while
+ * preserving last-known-good `staleUntil` snapshots to prevent HTTP 503 responses
+ * during transient Firestore blips.
  */
 export function clearFirestoreMemoryCache(): void {
-  firestoreMemoryCache.clear();
+  for (const entry of firestoreMemoryCache.values()) {
+    entry.expiresAt = 0;
+  }
 }
 
 async function withOutboundSlot<T>(task: () => Promise<T>): Promise<T> {
@@ -291,14 +311,15 @@ function sleep(ms: number): Promise<void> {
 async function fetchFirestoreJson<T>(
   url: string,
   init: RequestInit & { next?: { revalidate?: number | false; tags?: string[] } },
-  timeoutMs = 20000,
+  timeoutMs = getDefaultFirestoreTimeoutMs(),
 ): Promise<T | null> {
+  const maxAttempts = getMaxFirestoreAttempts();
   let lastError: FirestoreTransientError | null = null;
 
-  for (let attempt = 0; attempt < MAX_FIRESTORE_ATTEMPTS; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (attempt > 0) {
-      const baseDelay = 350 * Math.pow(2.4, attempt - 1);
-      const jitter = Math.floor(Math.random() * 180);
+      const baseDelay = 250 * Math.pow(2.2, attempt - 1);
+      const jitter = Math.floor(Math.random() * 140);
       await sleep(baseDelay + jitter);
     }
 
@@ -363,18 +384,19 @@ async function fetchFirestoreJson<T>(
 
   throw (
     lastError ??
-    new FirestoreTransientError(`Firestore REST failed after ${MAX_FIRESTORE_ATTEMPTS} attempts`, url)
+    new FirestoreTransientError(`Firestore REST failed after ${maxAttempts} attempts`, url)
   );
 }
 
 /**
- * Coalesces identical concurrent Firestore requests and caches successful results briefly
- * in memory so `generateMetadata()` + `Page()` and parallel build workers never hammer
- * Firestore with redundant identical requests. Never caches transient failures.
+ * Coalesces identical concurrent Firestore requests, caches successful results in memory,
+ * and serves last-known-good (LKG) stale snapshots if a background refresh hits a
+ * transient upstream error—preventing HTTP 503 responses to search crawlers.
  */
 async function withCoalescedMemoryCache<T>(
   cacheKey: string,
   loader: () => Promise<T>,
+  options?: { allowStaleOnError?: boolean },
 ): Promise<T> {
   const now = Date.now();
   const cached = firestoreMemoryCache.get(cacheKey);
@@ -387,17 +409,37 @@ async function withCoalescedMemoryCache<T>(
     return (await existing) as T;
   }
 
+  const allowStaleOnError = options?.allowStaleOnError !== false;
+
   const promise = loader()
     .then((result) => {
-      // Bound cache size cleanly so long-lived containers never grow unbounded
-      if (firestoreMemoryCache.size > 400) {
-        firestoreMemoryCache.clear();
+      // Evict oldest key cleanly instead of wiping all last-known-good snapshots
+      if (firestoreMemoryCache.size >= 400 && !firestoreMemoryCache.has(cacheKey)) {
+        const oldestKey = firestoreMemoryCache.keys().next().value;
+        if (oldestKey !== undefined) {
+          firestoreMemoryCache.delete(oldestKey);
+        }
       }
+      const completedAt = Date.now();
       firestoreMemoryCache.set(cacheKey, {
         value: result,
-        expiresAt: Date.now() + getMemoryTtlMs(),
+        expiresAt: completedAt + getMemoryTtlMs(),
+        staleUntil: completedAt + STALE_IF_ERROR_TTL_MS,
       });
       return result;
+    })
+    .catch((err) => {
+      const fallback = firestoreMemoryCache.get(cacheKey);
+      if (allowStaleOnError && fallback && fallback.staleUntil > Date.now()) {
+        // Extend fresh TTL briefly so concurrent requests don't stampede a struggling upstream
+        fallback.expiresAt = Date.now() + STALE_RETRY_BACKOFF_MS;
+        console.warn(
+          `[firestore-reader] Serving last-known-good cache for "${cacheKey.slice(0, 64)}" after transient error:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        return fallback.value as T;
+      }
+      throw err;
     })
     .finally(() => {
       inFlightFirestoreRequests.delete(cacheKey);
@@ -1125,13 +1167,70 @@ export function hydrateTaxonomyFromDocs(
   };
 }
 
+const ALL_QUERY_MEDIUM_SET = new Set<string>(ALL_QUERY_MEDIUMS);
+
+/**
+ * Lists all taxonomy docs via idempotent `GET /documents/taxonomy?pageSize=1000`
+ * (first-class cacheable in Next.js Data Cache across ISR revalidations).
+ */
+async function listAllTaxonomyDocsViaGet(
+  tags: string[],
+): Promise<Array<Record<string, unknown>>> {
+  const decoded: Array<Record<string, unknown>> = [];
+  let pageToken = '';
+
+  for (let page = 0; page < 10; page += 1) {
+    const query = pageToken
+      ? `?pageSize=1000&pageToken=${encodeURIComponent(pageToken)}`
+      : '?pageSize=1000';
+    const payload = await fetchFirestoreJson<{
+      documents?: Array<{ name?: string; fields?: Record<string, unknown>; updateTime?: string }>;
+      nextPageToken?: string;
+    }>(`${FIRESTORE_DEFAULT_BASE}/taxonomy${query}`, {
+      method: 'GET',
+      next: { revalidate: CONTENT_REVALIDATE_SECONDS, tags },
+    });
+
+    if (!payload) break;
+    const docs = Array.isArray(payload.documents) ? payload.documents : [];
+    for (const doc of docs) {
+      const parsed = decodeFirestoreDoc(doc);
+      const rawMedium = typeof parsed.medium === 'string' ? parsed.medium.trim().toLowerCase() : '';
+      if (!rawMedium || ALL_QUERY_MEDIUM_SET.has(rawMedium)) {
+        decoded.push(parsed);
+      }
+    }
+
+    if (!payload.nextPageToken) break;
+    pageToken = payload.nextPageToken;
+  }
+
+  return decoded;
+}
+
 /**
  * Fetches ALL published taxonomy docs across all supported mediums + `'nil'`
  * in ONE single bounded Firestore query, cached at the server/edge for 1 hour
  * and invalidated on publish via `revalidateTag('taxonomy')`.
+ *
+ * Uses idempotent `GET /documents/taxonomy` first (optimal for Next.js Data Cache),
+ * automatically falling back to `POST :runQuery` and then last-known-good memory cache
+ * so transient upstream hiccups never surface HTTP 503 to crawlers.
  */
 export async function getAllTaxonomyDocs(): Promise<Array<Record<string, unknown>>> {
-  return runTaxonomyInQuery(ALL_QUERY_MEDIUMS, 1000, ['taxonomy', 'catalog', 'sitemaps']);
+  const tags = ['taxonomy', 'catalog', 'sitemaps'];
+  return withCoalescedMemoryCache('taxonomy:all', async () => {
+    try {
+      const listed = await listAllTaxonomyDocsViaGet(tags);
+      if (listed.length > 0) return listed;
+    } catch (getErr) {
+      console.warn(
+        '[firestore-reader] GET /taxonomy failed, falling back to POST :runQuery:',
+        getErr instanceof Error ? getErr.message : String(getErr),
+      );
+    }
+    return runTaxonomyInQuery(ALL_QUERY_MEDIUMS, 1000, tags);
+  });
 }
 
 /**

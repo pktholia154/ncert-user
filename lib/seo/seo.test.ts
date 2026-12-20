@@ -50,7 +50,10 @@ import {
   buildSitemapShards,
   renderSitemapIndexXml,
   renderSitemapUrlsetXml,
+  resetLastKnownGoodSitemapBundle,
+  resolveSitemapBundleWithFallback,
   SITEMAP_SHARD_LIMIT,
+  SITEMAP_XML_RESPONSE_HEADERS,
 } from './sitemap';
 import robots from '../../app/robots';
 import type { ChapterFullDTO, ClassDTO, TaxonomyDTO } from '../types/curriculum';
@@ -1012,4 +1015,48 @@ test('inferFromSubject, resolveContentHtmlLang, and getContentLocaleMeta resolve
   assert.equal(urMeta.ogLocale, 'ur_IN');
   assert.equal(urMeta.dir, 'rtl');
 });
+
+test('sitemap XML headers enforce stale-if-error on CDN-Cache-Control and fallback preserves LKG bundle on outage', async () => {
+  assert.equal(SITEMAP_XML_RESPONSE_HEADERS['Content-Type'], 'application/xml; charset=utf-8');
+  assert.ok(SITEMAP_XML_RESPONSE_HEADERS['Cache-Control'].includes('stale-if-error='));
+  assert.ok(SITEMAP_XML_RESPONSE_HEADERS['CDN-Cache-Control'].includes('stale-if-error='));
+
+  resetLastKnownGoodSitemapBundle();
+
+  const taxonomyBundle: SitemapTaxonomyBundle = {
+    publishedMediums: ['en'],
+    byMedium: new Map([['en', SAMPLE_LIVE_TAXONOMY]]),
+    nilClasses: [],
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+
+  // 1. Cold start outage with no LKG returns null
+  const coldFailure = await resolveSitemapBundleWithFallback(async () => {
+    throw new Error('Transient Firestore 503');
+  });
+  assert.equal(coldFailure, null);
+
+  // 2. Successful fetch populates LKG snapshot
+  const live = await resolveSitemapBundleWithFallback(async () => taxonomyBundle);
+  assert.ok(live && live.manifest.length === 2);
+
+  // 3. Subsequent transient upstream failure falls back seamlessly to LKG snapshot
+  const recovered = await resolveSitemapBundleWithFallback(async () => {
+    throw new Error('Transient Firestore timeout');
+  });
+  assert.ok(recovered && recovered.manifest.length === 2);
+  assert.equal(recovered.totalUrls, live.totalUrls);
+
+  // 4. Subsequent empty upstream response also preserves LKG snapshot
+  const recoveredFromEmpty = await resolveSitemapBundleWithFallback(async () => ({
+    publishedMediums: [],
+    byMedium: new Map(),
+    nilClasses: [],
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  }));
+  assert.ok(recoveredFromEmpty && recoveredFromEmpty.manifest.length === 2);
+
+  resetLastKnownGoodSitemapBundle();
+});
+
 

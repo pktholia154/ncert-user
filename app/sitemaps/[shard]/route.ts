@@ -1,13 +1,30 @@
 import { NextResponse } from 'next/server';
 import { SUPPORTED_MEDIUMS } from '@/lib/i18n/languages';
 import { getAllSitemapTaxonomyData } from '@/lib/data/firestore-reader';
-import { buildSitemapShards, renderSitemapUrlsetXml } from '@/lib/seo/sitemap';
+import {
+  SITEMAP_XML_RESPONSE_HEADERS,
+  renderSitemapUrlsetXml,
+  resolveSitemapBundleWithFallback,
+} from '@/lib/seo/sitemap';
 import { getSiteBaseUrl } from '@/lib/seo/structured-data';
 
 export const revalidate = 3600;
+export const dynamicParams = true;
 
 const VALID_SHARD_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LEGACY_FLAT_MEDIUMS = new Set<string>(SUPPORTED_MEDIUMS);
+
+/**
+ * Pre-renders every published sitemap shard into static ISR XML at build time
+ * so the very first Googlebot crawl hits warm static output with zero cold-start 503s.
+ */
+export async function generateStaticParams(): Promise<Array<{ shard: string }>> {
+  const built = await resolveSitemapBundleWithFallback(getAllSitemapTaxonomyData);
+  if (!built || built.manifest.length === 0) {
+    return [];
+  }
+  return built.manifest.map((item) => ({ shard: item.filename }));
+}
 
 export async function GET(
   _req: Request,
@@ -39,31 +56,15 @@ export async function GET(
     return NextResponse.redirect(`${getSiteBaseUrl()}/sitemaps/${cleanShard}.xml`, 301);
   }
 
-  let manifest: ReturnType<typeof buildSitemapShards>['manifest'] = [];
-  let shardsById: ReturnType<typeof buildSitemapShards>['shardsById'] = new Map();
-  try {
-    const bundle = await getAllSitemapTaxonomyData();
-    const built = buildSitemapShards(bundle);
-    manifest = built.manifest;
-    shardsById = built.shardsById;
-  } catch {
-    manifest = [];
+  const built = await resolveSitemapBundleWithFallback(getAllSitemapTaxonomyData);
+
+  // Throw rather than returning 503 so Next.js ISR continues serving the pre-rendered
+  // or previously cached 200 OK shard XML during transient upstream hiccups.
+  if (!built || built.manifest.length === 0) {
+    throw new Error(`Sitemap shard "${cleanShard}.xml" taxonomy dataset is temporarily unavailable`);
   }
 
-  if (manifest.length === 0) {
-    return new NextResponse('Sitemap temporarily unavailable', {
-      status: 503,
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Retry-After': '300',
-        'Cache-Control': 'private, no-store, max-age=0',
-        'CDN-Cache-Control': 'no-store',
-        'X-Robots-Tag': 'noindex, nofollow',
-      },
-    });
-  }
-
-  const entries = shardsById.get(cleanShard);
+  const entries = built.shardsById.get(cleanShard);
 
   if (!entries || entries.length === 0) {
     return new NextResponse('Sitemap shard not found', {
@@ -80,13 +81,6 @@ export async function GET(
 
   return new NextResponse(xml, {
     status: 200,
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'X-Robots-Tag': 'noindex, follow',
-      'Cache-Control':
-        'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
-      'CDN-Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
-      'Cache-Tag': 'sitemaps,taxonomy',
-    },
+    headers: { ...SITEMAP_XML_RESPONSE_HEADERS },
   });
 }

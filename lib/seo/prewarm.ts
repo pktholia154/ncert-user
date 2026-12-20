@@ -100,6 +100,20 @@ export async function verifyAdminFirebaseToken(
 }
 
 /**
+ * Collects all live sitemap shard paths (`/sitemaps/*.xml`) so startup boot and
+ * post-publish revalidation warm both `/sitemap.xml` and every shard in origin + CDN caches.
+ */
+export async function collectSitemapShardPaths(): Promise<string[]> {
+  try {
+    const bundle = await getAllSitemapTaxonomyData();
+    const { manifest } = buildSitemapShards(bundle);
+    return manifest.map((shard) => `/sitemaps/${shard.filename}`);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Collects all canonical public URL paths from the live sitemap shards in priority order
  * (hubs first, followed by class chapter modules).
  */
