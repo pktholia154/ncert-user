@@ -1,7 +1,10 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { clearFirestoreMemoryCache } from '@/lib/data/firestore-reader';
-import { submitIndexNowUrls } from '@/lib/seo/indexnow';
+import {
+  enqueueIndexNowPaths,
+  runSmartIndexNowCycle,
+} from '@/lib/seo/indexnow-scheduler';
 import {
   checkAdminActionRateLimit,
   collectSitemapShardPaths,
@@ -22,7 +25,8 @@ const NO_STORE_HEADERS = {
  * Authenticates callers via their verified Firebase Admin ID token (`Authorization: Bearer <idToken>`)
  * matching `firestore.rules` `isAdmin()`—no manual REVALIDATE_SECRET env variable required.
  *
- * Prewarms all invalidated paths BEFORE notifying IndexNow so crawlers hit hot, fresh HTML.
+ * Prewarms all invalidated paths BEFORE enqueueing them in the calm, rate-limited IndexNow scheduler
+ * so crawlers hit hot, fresh HTML and submissions never burst aggressively.
  */
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get('authorization') || '';
@@ -95,7 +99,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Always prewarm sitemap index, shards, core hubs, and purged pages BEFORE pinging IndexNow
+  // Always prewarm sitemap index, shards, core hubs, and purged pages BEFORE notifying IndexNow
   const shardPaths = body.skipPrewarm === true ? [] : await collectSitemapShardPaths();
   const prewarmTargets = ['/', '/explore', '/sitemap.xml', ...shardPaths, ...purgedPaths];
   const prewarm =
@@ -116,10 +120,24 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const indexNow =
-    indexNowCandidates.length > 0
-      ? await submitIndexNowUrls(indexNowCandidates)
-      : { submitted: false, urlCount: 0, reason: 'No paths specified' };
+  let indexNow: Record<string, unknown>;
+  if (indexNowCandidates.length > 0) {
+    const queued = await enqueueIndexNowPaths(indexNowCandidates, idToken);
+    const cycle = await runSmartIndexNowCycle({
+      trigger: 'revalidate',
+      adminIdToken: idToken,
+    });
+    indexNow = {
+      queued: queued.queued,
+      totalQueued: queued.totalQueued,
+      ran: cycle.ran,
+      submitted: cycle.submission?.submitted ?? false,
+      urlCount: cycle.submission?.urlCount ?? 0,
+      reason: cycle.reason,
+    };
+  } else {
+    indexNow = { queued: 0, ran: false, submitted: false, urlCount: 0, reason: 'No paths specified' };
+  }
 
   return NextResponse.json(
     {

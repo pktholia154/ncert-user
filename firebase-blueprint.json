@@ -411,6 +411,45 @@
         }
       },
       "required": ["userId", "chapterKey", "title", "href", "createdAt"]
+    },
+    "IndexNowState": {
+      "title": "IndexNowState",
+      "description": "Admin-only IndexNow automation state, policy bounds, rolling 24h rate-limit buckets, recent logs, and compact hashed URL submission ledger (zero secrets, zero PII).",
+      "type": "object",
+      "properties": {
+        "policy": {
+          "type": "object",
+          "description": "Safe clamped policy settings (enabled, batchSize, dailyLimit, minIntervalMinutes, urlCooldownHours)."
+        },
+        "dailyEvents": {
+          "type": "array",
+          "description": "Rolling 24-hour submission buckets (max 120 entries)."
+        },
+        "priorityQueue": {
+          "type": "array",
+          "description": "Bounded queue (max 100 entries) of canonical paths awaiting the next calm batch."
+        },
+        "recentLogs": {
+          "type": "array",
+          "description": "Bounded history (max 30 entries) of recent IndexNow batch outcomes."
+        },
+        "entries": {
+          "type": "object",
+          "description": "Compact map of 12-char hex URL hashes to { l: lastmodIso, s: submittedAtIso } (max 5000 entries)."
+        },
+        "entryCount": {
+          "type": "integer"
+        },
+        "consecutiveErrors": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
@@ -433,6 +472,10 @@
     "/sitemap_manifest/{shardId}": {
       "schema": { "$ref": "#/entities/SitemapShard" },
       "description": "Public read-only XML sitemap shard manifests."
+    },
+    "/indexnow_state/{docId}": {
+      "schema": { "$ref": "#/entities/IndexNowState" },
+      "description": "Admin-only IndexNow automation policy, rate-limit state, logs, and compact submission ledger."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

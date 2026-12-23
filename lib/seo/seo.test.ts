@@ -19,7 +19,23 @@ import {
   SITE_NAME,
   SITE_LOGO_PATH,
 } from './structured-data';
-import { buildIndexNowPayload } from './indexnow';
+import {
+  buildIndexNowPayload,
+  isIndexNowEligiblePath,
+  maskIndexNowKey,
+  parseRetryAfterMs,
+} from './indexnow';
+import {
+  INDEXNOW_POLICY_BOUNDS,
+  applySubmissionOutcome,
+  computeBackoffMs,
+  countSubmittedLast24h,
+  hashIndexNowUrl,
+  sanitizePolicyConfig,
+  selectSmartBatch,
+  type IndexNowCandidate,
+  type IndexNowRuntimeState,
+} from './indexnow-scheduler';
 import {
   matchesLang,
   normalizePreferredLang,
@@ -1058,5 +1074,215 @@ test('sitemap XML headers enforce stale-if-error on CDN-Cache-Control and fallba
 
   resetLastKnownGoodSitemapBundle();
 });
+
+test('isIndexNowEligiblePath blocks private, noindex, legacy alias, /en, and query URLs', () => {
+  assert.equal(isIndexNowEligiblePath('/').eligible, true);
+  assert.equal(isIndexNowEligiblePath('/class-10/science/ch-1/overview').eligible, true);
+  assert.equal(isIndexNowEligiblePath('/hi/class-6/vigyan/adhyay-3/notes').eligible, true);
+
+  for (const blocked of [
+    '/en',
+    '/en/class-6',
+    '/progress',
+    '/profile',
+    '/saved',
+    '/hi/progress',
+    '/hi/saved',
+    '/api/revalidate',
+    '/sitemap.xml',
+    '/sitemaps/en-hubs.xml',
+    '/robots.txt',
+    '/indexnow-key.txt',
+    '/og',
+    '/class-6/science/',
+    '/Class-6/science',
+    '/class-6/science?tier=board',
+    '/class-6/science/ch-1',
+    '/hi/class-6/vigyan/adhyay-1',
+    '/class-6/science/ch-1/revision-notes',
+    '/hi/class-6/vigyan/adhyay-1/mcq-quiz',
+    '//evil.example.com/path',
+  ]) {
+    assert.equal(
+      isIndexNowEligiblePath(blocked).eligible,
+      false,
+      `Expected ${blocked} to be excluded from IndexNow`,
+    );
+  }
+});
+
+test('maskIndexNowKey and parseRetryAfterMs handle edge cases safely', () => {
+  assert.equal(maskIndexNowKey('short'), '****');
+  assert.equal(maskIndexNowKey('abcd1234efgh5678'), 'abcd…5678');
+  assert.equal(parseRetryAfterMs('120'), 120_000);
+  assert.equal(parseRetryAfterMs('0'), undefined);
+  assert.equal(parseRetryAfterMs('invalid'), undefined);
+});
+
+test('selectSmartBatch enforces delta-only filtering, per-URL cooldown, rolling 24h cap, and cold-start guard', () => {
+  const nowMs = Date.parse('2026-12-22T12:00:00.000Z');
+  const recentIso = '2026-12-21T12:00:00.000Z'; // 1 day ago
+  const oldIso = '2026-11-01T00:00:00.000Z'; // > 7 days ago
+  const olderIso = '2026-12-10T00:00:00.000Z';
+
+  const candidates: IndexNowCandidate[] = [
+    {
+      url: 'https://ncert-ed.com/',
+      pathname: '/',
+      lastmod: recentIso,
+      lastmodMs: Date.parse(recentIso),
+      isHub: true,
+    },
+    {
+      url: 'https://ncert-ed.com/class-10/science/ch-1/overview',
+      pathname: '/class-10/science/ch-1/overview',
+      lastmod: recentIso,
+      lastmodMs: Date.parse(recentIso),
+      isHub: false,
+    },
+    {
+      url: 'https://ncert-ed.com/class-10/science/ch-2/notes',
+      pathname: '/class-10/science/ch-2/notes',
+      lastmod: oldIso,
+      lastmodMs: Date.parse(oldIso),
+      isHub: false,
+    },
+  ];
+
+  // 1. Cold-start auto boot without Firestore ledger skips old backlog URLs (>7d)
+  const coldState: Pick<
+    IndexNowRuntimeState,
+    'policy' | 'ledger' | 'dailyEvents' | 'priorityQueue' | 'firestoreHydrated'
+  > = {
+    policy: { enabled: true, batchSize: 25, dailyLimit: 150, minIntervalMinutes: 30, urlCooldownHours: 24 },
+    ledger: {},
+    dailyEvents: [],
+    priorityQueue: [],
+    firestoreHydrated: false,
+  };
+  const coldSelection = selectSmartBatch(candidates, coldState, { nowMs, trigger: 'auto' });
+  assert.equal(coldSelection.selected.length, 2);
+  assert.equal(coldSelection.skippedColdStartOld, 1);
+  // Hub prioritized over chapter at equal lastmod
+  assert.equal(coldSelection.selected[0].pathname, '/');
+
+  // 2. Unchanged URLs skipped; recently submitted modified URL hits 24h cooldown
+  const homeHash = hashIndexNowUrl('https://ncert-ed.com/');
+  const ch1Hash = hashIndexNowUrl('https://ncert-ed.com/class-10/science/ch-1/overview');
+  const hydratedState: typeof coldState = {
+    ...coldState,
+    firestoreHydrated: true,
+    ledger: {
+      // Exact same lastmod -> unchanged
+      [homeHash]: { l: recentIso, s: olderIso },
+      // Older lastmod, but submitted only 2h ago -> cooldown
+      [ch1Hash]: { l: olderIso, s: '2026-12-22T10:00:00.000Z' },
+    },
+  };
+  const deltaSelection = selectSmartBatch(candidates, hydratedState, { nowMs, trigger: 'auto' });
+  assert.equal(deltaSelection.skippedUnchanged, 1);
+  assert.equal(deltaSelection.skippedCooldown, 1);
+  assert.deepEqual(
+    deltaSelection.selected.map((c) => c.pathname),
+    ['/class-10/science/ch-2/notes'],
+  );
+
+  // 3. Rolling 24h daily cap stops submissions cleanly
+  const cappedState: typeof coldState = {
+    ...coldState,
+    firestoreHydrated: true,
+    policy: { ...coldState.policy, dailyLimit: 10 },
+    dailyEvents: [
+      { at: nowMs - 25 * 60 * 60 * 1000, count: 10 }, // Expired (>24h ago)
+      { at: nowMs - 2 * 60 * 60 * 1000, count: 9 }, // Counts -> only 1 left
+    ],
+  };
+  assert.equal(countSubmittedLast24h(cappedState.dailyEvents, nowMs), 9);
+  const cappedSelection = selectSmartBatch(candidates, cappedState, { nowMs, trigger: 'manual' });
+  assert.equal(cappedSelection.remainingDailyQuota, 1);
+  assert.equal(cappedSelection.selected.length, 1);
+  assert.equal(cappedSelection.skippedDailyCap, 2);
+});
+
+test('sanitizePolicyConfig, computeBackoffMs, and applySubmissionOutcome enforce safe non-aggressive bounds', () => {
+  const clamped = sanitizePolicyConfig({
+    enabled: true,
+    batchSize: 10000,
+    dailyLimit: 999999,
+    minIntervalMinutes: 0,
+    urlCooldownHours: 1,
+  });
+  assert.equal(clamped.batchSize, INDEXNOW_POLICY_BOUNDS.maxBatchSize);
+  assert.equal(clamped.dailyLimit, INDEXNOW_POLICY_BOUNDS.maxDailyLimit);
+  assert.equal(clamped.minIntervalMinutes, INDEXNOW_POLICY_BOUNDS.minIntervalMinutes);
+  assert.equal(clamped.urlCooldownHours, INDEXNOW_POLICY_BOUNDS.minUrlCooldownHours);
+
+  // Backoff rules
+  assert.equal(computeBackoffMs(403, 1), 12 * 60 * 60 * 1000);
+  assert.equal(computeBackoffMs(422, 1), 12 * 60 * 60 * 1000);
+  assert.equal(computeBackoffMs(429, 1, 8 * 60 * 60 * 1000), 8 * 60 * 60 * 1000);
+  assert.equal(computeBackoffMs(503, 1), 15 * 60 * 1000);
+  assert.equal(computeBackoffMs(503, 2), 30 * 60 * 1000);
+
+  const baseState: IndexNowRuntimeState = {
+    policy: clamped,
+    firestoreHydrated: true,
+    ledger: {},
+    dailyEvents: [],
+    priorityQueue: ['/class-10/science'],
+    lastRunAt: null,
+    lastSuccessAt: null,
+    lastManualRunAt: null,
+    pausedUntil: null,
+    consecutiveErrors: 0,
+    lastErrorReason: null,
+    lastPreflightOk: true,
+    lastPreflightAt: null,
+    recentLogs: [],
+  };
+
+  const attempted: IndexNowCandidate[] = [
+    {
+      url: 'https://ncert-ed.com/class-10/science',
+      pathname: '/class-10/science',
+      lastmod: '2026-12-22T08:00:00.000Z',
+      lastmodMs: Date.parse('2026-12-22T08:00:00.000Z'),
+      isHub: true,
+    },
+  ];
+  const afterSuccess = applySubmissionOutcome(baseState, {
+    trigger: 'auto',
+    attempted,
+    nowMs: Date.parse('2026-12-22T12:00:00.000Z'),
+    result: {
+      submitted: true,
+      status: 200,
+      urlCount: 1,
+      submittedUrls: ['https://ncert-ed.com/class-10/science'],
+      reason: 'Accepted by IndexNow',
+    },
+  });
+  assert.equal(afterSuccess.consecutiveErrors, 0);
+  assert.equal(afterSuccess.pausedUntil, null);
+  assert.equal(afterSuccess.priorityQueue.length, 0);
+  assert.equal(afterSuccess.recentLogs.length, 1);
+  assert.equal(Object.keys(afterSuccess.ledger).length, 1);
+
+  const after429 = applySubmissionOutcome(afterSuccess, {
+    trigger: 'auto',
+    attempted,
+    nowMs: Date.parse('2026-12-22T12:30:00.000Z'),
+    result: {
+      submitted: false,
+      status: 429,
+      urlCount: 0,
+      reason: 'Rate limited',
+    },
+  });
+  assert.equal(after429.consecutiveErrors, 1);
+  assert.ok(after429.pausedUntil);
+  assert.equal(after429.lastErrorReason, 'Rate limited');
+});
+
 
 

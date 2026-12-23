@@ -93,6 +93,17 @@ export function middleware(request: NextRequest) {
   const effectiveHost = getEffectiveHost(request);
   const isRawOriginHost = effectiveHost.endsWith('.run.app');
 
+  const activeIndexNowKey = process.env.INDEXNOW_KEY?.trim() || '';
+  if (
+    activeIndexNowKey &&
+    /^[a-zA-Z0-9-]{8,128}$/.test(activeIndexNowKey) &&
+    pathname === `/${activeIndexNowKey}.txt`
+  ) {
+    const keyUrl = request.nextUrl.clone();
+    keyUrl.pathname = '/indexnow-key.txt';
+    return NextResponse.rewrite(keyUrl);
+  }
+
   // Skip static assets, PWA manifest/SW/icons, OG image generator, sitemaps, and API routes
   if (
     pathname.startsWith('/_next') ||

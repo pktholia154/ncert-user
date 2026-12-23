@@ -229,6 +229,42 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin() && isValidId(shardId);
     }
 
+    // 5b. Admin-Only IndexNow Automation State & Compact Ledger (Zero Public Access)
+    function isValidIndexNowDocId(docId) {
+      return isValidId(docId) && (docId == 'status' || docId == 'ledger');
+    }
+
+    function isValidIndexNowState(data, docId) {
+      return data.keys().hasAll(['updatedAt'])
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40
+        && (
+          (docId == 'status' && data.keys().hasOnly([
+            'policy', 'dailyEvents', 'priorityQueue',
+            'lastRunAt', 'lastSuccessAt', 'lastManualRunAt', 'pausedUntil',
+            'consecutiveErrors', 'lastErrorReason', 'lastPreflightOk', 'lastPreflightAt',
+            'recentLogs', 'updatedAt'
+          ])
+          && (!('dailyEvents' in data) || (data.dailyEvents is list && data.dailyEvents.size() <= 120))
+          && (!('priorityQueue' in data) || (data.priorityQueue is list && data.priorityQueue.size() <= 100 && (data.priorityQueue.size() == 0 || (data.priorityQueue[0] is string && data.priorityQueue[0].size() <= 280))))
+          && (!('recentLogs' in data) || (data.recentLogs is list && data.recentLogs.size() <= 30))
+          && (!('consecutiveErrors' in data) || (data.consecutiveErrors is int && data.consecutiveErrors >= 0 && data.consecutiveErrors <= 100))
+          && (!('lastErrorReason' in data) || data.lastErrorReason == null || (data.lastErrorReason is string && data.lastErrorReason.size() <= 300)))
+          ||
+          (docId == 'ledger' && data.keys().hasOnly([
+            'entries', 'entryCount', 'updatedAt'
+          ])
+          && (!('entries' in data) || (data.entries is map && data.entries.size() <= 5000))
+          && (!('entryCount' in data) || (data.entryCount is int && data.entryCount >= 0 && data.entryCount <= 5000)))
+        );
+    }
+
+    match /indexnow_state/{docId} {
+      allow get: if isAdmin() && isValidIndexNowDocId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidIndexNowDocId(docId) && isValidIndexNowState(incoming(), docId);
+      allow delete: if isAdmin() && isValidIndexNowDocId(docId);
+    }
+
     // 6. Admins Directory (Self-read for admins; full management for verified super-admin)
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId && isValidId(adminId);

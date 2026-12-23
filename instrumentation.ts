@@ -14,9 +14,11 @@ export async function register() {
         const [
           { getAllSitemapTaxonomyData, getCatalogManifest },
           { collectPrewarmPaths, collectSitemapShardPaths, prewarmUrls },
+          { startIndexNowScheduler },
         ] = await Promise.all([
           import('@/lib/data/firestore-reader'),
           import('@/lib/seo/prewarm'),
+          import('@/lib/seo/indexnow-scheduler'),
         ]);
 
         // 1. Warm server data caches immediately
@@ -38,8 +40,11 @@ export async function register() {
             timeoutMs: 10000,
           });
         }
+
+        // 3. Start non-aggressive, change-only IndexNow background scheduler
+        startIndexNowScheduler();
       } catch {
-        // Startup prewarm is best-effort and must never crash the server
+        // Startup prewarm & scheduler are best-effort and must never crash the server
       }
     })();
   }, 1500);

@@ -31,6 +31,7 @@ import { useStudyApp } from '@/components/providers/StudyAppProvider';
 import { usePWAInstall } from '@/components/providers/PWAInstallProvider';
 import { InitialsAvatar } from '@/components/atoms/GeneratedEmblem';
 import { PWAInstallButton } from '@/components/molecules/PWAInstallButton';
+import { IndexNowAutomationCard } from '@/components/organisms/IndexNowAutomationCard';
 import { formatHumanDuration } from '@/lib/quiz/analytics';
 import {
   buildChapterUrl,
@@ -447,6 +448,8 @@ export function StudentProfileDashboard({
           <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">{authError}</p>
         )}
       </section>
+
+      {isAdminAccount && <IndexNowAutomationCard user={user} />}
 
       {/* 4 Prominent Hero KPI Tiles — Numbers First */}
       <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
